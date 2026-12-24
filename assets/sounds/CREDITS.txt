@@ -1,0 +1,23 @@
+Recorded sounds used in LAST BELL
+
+All of them are CC0 1.0 (public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/): free to use,
+change and redistribute, no credit required. They are credited here anyway, with thanks. Taken from OpenGameArt
+through the zuujis-cc0 mirrors on GitHub (https://github.com/zuujis-cc0), checked against their SHA-256 list,
+split into single takes, resampled to 22.05 kHz mono and levelled.
+
+- 75 CC0 breaking / falling / hit sfx - by rubberduck - https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+- Breathing Tired - by mikeask - https://opengameart.org/content/breathing-tired
+- Footsteps - by GboxMikeFozzy - https://opengameart.org/content/footsteps-0
+- grunts of male death and pain - by thebardofblasphemy - https://opengameart.org/content/grunts-male-death-and-pain
+- Heartbeat sounds - by bart - https://opengameart.org/content/heartbeat-sounds
+- Hurt Sound Effects - by EZduzziteh - https://opengameart.org/content/hurt-sound-effects
+- Impact - by qubodup - https://opengameart.org/content/impact
+- Jump Landing Sound - by qubodup - https://opengameart.org/content/jump-landing-sound
+- Little Grunts - by crueltyinc - https://opengameart.org/content/little-grunts
+- Male dead voice - by mieki256 - https://opengameart.org/content/male-dead-voice
+- Male Grunt/Yelling sounds - by HaelDB - https://opengameart.org/content/male-gruntyelling-sounds
+- Man hurt sounds - by Aharabada - https://opengameart.org/content/man-hurt-sounds
+- Pain sounds by EmoPreben - by EmoPreben - https://opengameart.org/content/pain-sounds-by-emopreben
+- Punch - by qubodup - https://opengameart.org/content/punch
+
+Synthesised in code (no recording): the swish of a swing, the bell, the UI sounds.

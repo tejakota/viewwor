@@ -1,0 +1,23 @@
+{
+  // A game made from 3D models, with no code. Run it with:   ./run game games/starter
+  // Every part is optional - what is left out is the built-in game's. docs/GAMES.md explains each one.
+  "title": "BACK STREET",
+
+  // the named parts: a rigged humanoid .glb each (here the engine's own sample models stand in for yours)
+  "hero":   { "name": "KABIR",    "model": "../../assets/kit/kabir.glb" },
+  "boss":   { "name": "THE BOSS", "model": "../../assets/kit/master.glb" },
+
+  // the kinds of enemy: what each is called and the models its men are drawn with
+  "enemies": {
+    "Thug":    { "name": "Lookout",  "models": ["../../assets/kit/thug1.glb", "../../assets/kit/thug3.glb"] },
+    "Runner":  { "name": "Runner",   "models": ["../../assets/kit/thug2.glb"] },
+    "Brawler": { "name": "Heavy",    "models": ["../../assets/kit/vicky.glb"] }
+  },
+
+  // where it happens: each arena starts from a built-in one (base 0 warehouse, 1 school yard, 2 market,
+  // 3 construction site, 4 roof) and says who is fought there; "props" adds models of your own
+  "arenas": [
+    { "base": 2, "name": "BACK STREET", "place": "behind the market", "roster": ["Thug", "Runner", "Thug", "Brawler"] },
+    { "base": 0, "name": "THE DEPOT",   "place": "night shift",       "roster": ["Runner", "Thug", "Thug", "Brawler", "Thug"] }
+  ]
+}

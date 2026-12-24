@@ -1,0 +1,474 @@
+name: Build packages
+
+# Builds ready-to-play, self-contained packages for Windows, Linux and macOS (no .NET install
+# needed by players) and an Android APK. Every push to main or to a claude/** branch produces
+# downloadable artifacts; pushing a v* tag additionally publishes a GitHub Release with all packages.
+#
+# A game of your own (a folder under games/ with a game.json and its models): start this workflow
+# by hand ("Run workflow") and give the folder's name - the packages then start that game, and the
+# APK carries the application id and name you give (docs/DEVICES.md).
+#
+# NOTE: this repository uses the SHA-256 git object format. actions/checkout cannot
+# fetch SHA-256 repos, so we check out manually by ref name (works on any object
+# format), and dotnet publish runs with EnableSourceControlManagerQueries=false
+# because the .NET SDK's git reader cannot parse SHA-256 repositories either.
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: "A game folder under games/ to ship instead of the sample game (for example: starter)"
+        required: false
+        default: ""
+      application_id:
+        description: "Android application id of that game (for example: com.yourname.yourgame)"
+        required: false
+        default: ""
+      app_name:
+        description: "The name under the Android icon"
+        required: false
+        default: ""
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  GAME: ${{ github.event.inputs.game }}
+  APP_ID: ${{ github.event.inputs.application_id }}
+  APP_NAME: ${{ github.event.inputs.app_name }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            rid: win-x64
+            artifact: Viewwor-Windows-x64
+            file: Viewwor-Windows-x64.zip
+          - name: Linux x64
+            os: ubuntu-latest
+            rid: linux-x64
+            artifact: Viewwor-Linux-x64
+            file: Viewwor-Linux-x64.tar.gz
+          - name: macOS Apple Silicon
+            os: macos-latest
+            rid: osx-arm64
+            artifact: Viewwor-macOS-AppleSilicon
+            file: Viewwor-macOS-AppleSilicon.zip
+          - name: macOS Intel
+            os: macos-latest
+            rid: osx-x64
+            artifact: Viewwor-macOS-Intel
+            file: Viewwor-macOS-Intel.zip
+
+    steps:
+      # SHA-256 repositories cannot be checked out with actions/checkout
+      # ("couldn't find remote ref <sha>"), so fetch by ref name manually.
+      # The local repo MUST be created with the same object format as the
+      # server, otherwise git refuses the fetch ("mismatched algorithms:
+      # client sha1; server sha256").
+      - name: Check out source (SHA-256 compatible)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 --no-tags origin "+${{ github.ref }}"
+          git checkout --detach -q 'FETCH_HEAD^{commit}'
+          echo "Checked out: $(git log -1 --oneline)"
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish self-contained build
+        # EnableSourceControlManagerQueries=false: this repository uses SHA-256 object
+        # format, which the SDK's built-in git reader cannot parse.
+        run: >-
+          dotnet publish Viewwor.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          --self-contained true
+          -p:EnableSourceControlManagerQueries=false
+          -o publish
+
+      # A game of your own: its folder goes into the package as "game", where the engine looks at start.
+      - name: Put the chosen game in the package
+        if: env.GAME != ''
+        shell: bash
+        run: |
+          set -e
+          test -f "games/$GAME/game.json" || { echo "no games/$GAME/game.json"; exit 1; }
+          rm -rf publish/game && cp -R "games/$GAME" publish/game
+          echo "### Packaged game: $GAME" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sanity-check publish output
+        shell: bash
+        run: |
+          set -e
+          test -d publish/assets
+          test -f publish/games/starter/game.json
+          test -f publish/assets/body.lbm
+          test -f publish/assets/clips.lbc
+          test -f publish/Raylib-cs.dll
+          case "${{ matrix.rid }}" in
+            win-x64)
+              test -f publish/Viewwor.exe
+              test -f publish/raylib.dll
+              ;;
+            linux-x64)
+              test -f publish/Viewwor
+              test -x publish/Viewwor
+              test -f publish/libraylib.so
+              ;;
+            osx-*)
+              test -f publish/Viewwor
+              test -f publish/libraylib.dylib
+              ;;
+          esac
+          echo "publish output OK for ${{ matrix.rid }}"
+
+      # ---------------- prove the built executable actually starts ----------------
+      # The game has a headless --voices mode that runs BEFORE any window or audio
+      # device is opened (it synthesises WAV files and exits), so it works on all
+      # three runner OSes without a display.
+      - name: Smoke-test executable (POSIX)
+        if: matrix.rid != 'win-x64'
+        run: |
+          set -e
+          VOICES="$RUNNER_TEMP/smoke-voices"
+          ./publish/Viewwor --voices "$VOICES"
+          N=$(ls "$VOICES" | wc -l)
+          test "$N" -gt 0
+          echo "executable started headless and wrote $N WAV files"
+
+      - name: Smoke-test executable (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $voices = Join-Path $env:RUNNER_TEMP 'smoke-voices'
+          & .\publish\Viewwor.exe --voices $voices
+          if ($LASTEXITCODE -ne 0) { throw "executable exited with $LASTEXITCODE" }
+          $n = (Get-ChildItem $voices).Count
+          if ($n -le 0) { throw "executable wrote no files" }
+          echo "executable started headless and wrote $n WAV files"
+
+      # ---------------- Linux: package ----------------
+      - name: Package Linux
+        if: matrix.rid == 'linux-x64'
+        run: |
+          set -e
+          mv publish Viewwor
+          cat > Viewwor/HOW-TO-RUN.txt <<'EOF'
+          VIEWWOR - how to run (Linux x64)
+
+          1. Extract the archive if you have not already:
+               tar xzf Viewwor-Linux-x64.tar.gz
+          2. Start the game:
+               ./Viewwor/Viewwor
+
+          Dependencies (Debian/Ubuntu package names): libgl1, libx11-6,
+          libxrandr2, libxi6, libxcursor1, libxinerama1 - any desktop
+          distro already has them. With no audio device the game runs silently.
+
+          Controls: WASD move, Shift sprint, mouse or arrow keys camera,
+          J or left mouse punch, K or right mouse kick. Gamepads supported.
+          EOF
+          tar -czf Viewwor-Linux-x64.tar.gz Viewwor
+          echo "### Linux package: $(du -h Viewwor-Linux-x64.tar.gz | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------- Windows: package ----------------
+      - name: Package Windows
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          Rename-Item publish Viewwor
+          Set-Content -Path 'Viewwor/HOW-TO-RUN.txt' -Encoding UTF8 -Value @'
+          VIEWWOR - how to run (Windows)
+
+          1. Unzip this folder anywhere.
+          2. Double-click Viewwor.exe to play.
+
+          If Windows SmartScreen shows "Windows protected your PC" on first
+          launch: click "More info" and then "Run anyway" (the game is not
+          code-signed). Any GPU with OpenGL 4.x support is fine.
+
+          Controls: WASD move, Shift sprint, mouse or arrow keys camera,
+          J or left mouse punch, K or right mouse kick. Gamepads supported.
+          '@
+          Compress-Archive -Path Viewwor -DestinationPath Viewwor-Windows-x64.zip
+          "### Windows package: {0:N1} MB" -f ((Get-Item Viewwor-Windows-x64.zip).Length / 1MB) >> $env:GITHUB_STEP_SUMMARY
+
+      # ---------------- macOS: .app bundle, icon, ad-hoc codesign, package ----------------
+      - name: Package macOS
+        if: startsWith(matrix.rid, 'osx-')
+        run: |
+          set -e
+          # Apple Silicon requires every executable to carry at least an ad-hoc
+          # signature, so sign the raw binary before bundling.
+          codesign --force --sign - publish/Viewwor
+
+          APP=Viewwor.app
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp -R publish/. "$APP/Contents/MacOS/"
+          chmod +x "$APP/Contents/MacOS/Viewwor"
+
+          cat > "$APP/Contents/Info.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleDevelopmentRegion</key><string>en</string>
+              <key>CFBundleDisplayName</key><string>Viewwor</string>
+              <key>CFBundleExecutable</key><string>Viewwor</string>
+              <key>CFBundleIconFile</key><string>AppIcon</string>
+              <key>CFBundleIdentifier</key><string>com.tejakota.viewwor</string>
+              <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+              <key>CFBundleName</key><string>Viewwor</string>
+              <key>CFBundlePackageType</key><string>APPL</string>
+              <key>CFBundleShortVersionString</key><string>1.0.0</string>
+              <key>CFBundleVersion</key><string>1.0.0</string>
+              <key>LSMinimumSystemVersion</key><string>12.0</string>
+              <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+
+          ICONSET="$(mktemp -d)/AppIcon.iconset"
+          mkdir -p "$ICONSET"
+          for s in 16 32 64 128 256 512; do
+            sips -z $s $s art/icons/icon_1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+          done
+          for s in 16 32 128 256; do
+            sips -z $((s*2)) $((s*2)) art/icons/icon_1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+          done
+          cp art/icons/icon_1024.png "$ICONSET/icon_512x512@2x.png"
+          iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
+          # Ad-hoc signature: required for arm64 binaries to be allowed to run at all,
+          # and the best possible without an Apple Developer ID certificate.
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose "$APP"
+
+          cat > HOW-TO-RUN.txt <<'EOF'
+          VIEWWOR - how to run (macOS)
+
+          1. Unzip, then put Viewwor.app wherever you want
+             (drag it into Applications, for example).
+          2. First launch: RIGHT-CLICK (or Control-click) Viewwor.app and choose
+             "Open", then click "Open" in the dialog. This one-time step bypasses
+             Gatekeeper, because the app is not signed with an Apple Developer
+             certificate. From the second launch on, double-click works normally.
+
+          Apple Silicon Macs (M1/M2/M3/M4): use the Viewwor-macOS-AppleSilicon build.
+          Intel Macs: use the Viewwor-macOS-Intel build. macOS 12 or newer.
+
+          Controls: WASD move, Shift sprint, mouse or arrow keys camera,
+          J or left mouse punch, K or right mouse kick. Gamepads supported.
+          EOF
+          mkdir Viewwor
+          mv "$APP" Viewwor/
+          cp HOW-TO-RUN.txt Viewwor/
+          ditto -c -k --keepParent Viewwor "${{ matrix.file }}"
+          echo "### macOS (${{ matrix.rid }}) package created" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      # SHA-256 repositories cannot be checked out with actions/checkout
+      # ("couldn't find remote ref <sha>"), so fetch by ref name manually.
+      # The local repo MUST be created with the same object format as the
+      # server, otherwise git refuses the fetch.
+      - name: Check out source (SHA-256 compatible)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 --no-tags origin "+${{ github.ref }}"
+          git checkout --detach -q 'FETCH_HEAD^{commit}'
+          echo "Checked out: $(git log -1 --oneline)"
+
+      # ubuntu-latest ships an Android SDK (ANDROID_SDK_ROOT=/usr/local/lib/android/sdk)
+      # but sdkmanager is not necessarily on PATH, so locate it explicitly.
+      # (android-actions/setup-android is currently broken on hosted runners.)
+      - name: Install Android platform, build-tools and NDK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKM="$(command -v sdkmanager || true)"
+          if [ -z "$SDKM" ]; then
+            for d in "$SDK"/cmdline-tools/*/bin "$SDK"/cmdline-tools/bin; do
+              if [ -x "$d/sdkmanager" ]; then SDKM="$d/sdkmanager"; break; fi
+            done
+          fi
+          if [ -z "$SDKM" ]; then
+            echo "sdkmanager not found; SDK layout:"; ls -R "$SDK/cmdline-tools" 2>/dev/null | head -30
+            exit 1
+          fi
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" >/dev/null
+          echo "ANDROID_NDK=$SDK/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      # .NET Android needs a full JDK (with jar/javac); pick the runner's JDK 17.
+      - name: Select JDK
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+          "${JAVA_HOME_17_X64}/bin/java" -version
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install .NET android workload
+        run: dotnet workload install android
+
+      # Builds libraylib.so (raylib 6.0 + native_app_glue + entry shim) for arm64-v8a.
+      # The script clones raysan5/raylib tag 6.0 itself.
+      - name: Build native libraylib.so
+        run: android/build_native.sh
+
+      - name: Publish APK (release-signed when secrets are available)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "release signing with keystore alias $KS_ALIAS"
+          fi
+          cd android
+          PROPS=(-p:EnableSourceControlManagerQueries=false)
+          if [ -n "$GAME" ]; then test -f "../games/$GAME/game.json" || { echo "no games/$GAME/game.json"; exit 1; }; PROPS+=("-p:Game=$GAME"); fi
+          if [ -n "$APP_ID" ]; then PROPS+=("-p:ApplicationId=$APP_ID"); fi
+          if [ -n "$APP_NAME" ]; then PROPS+=("-p:ApplicationTitle=$APP_NAME"); fi
+          if [ -n "$KS_B64" ]; then PROPS+=(-p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$RUNNER_TEMP/release.keystore" "-p:AndroidSigningStorePass=$KS_PASS" "-p:AndroidSigningKeyAlias=$KS_ALIAS" "-p:AndroidSigningKeyPass=$KS_PASS"); fi
+          dotnet publish Viewwor.Android.csproj -c Release "${PROPS[@]}"
+          mv bin/Release/net8.0-android/*-Signed.apk ../Viewwor-Android-arm64.apk
+
+      - name: Verify APK
+        run: |
+          set -euo pipefail
+          SDK="$ANDROID_SDK_ROOT"; [ -d "$SDK" ] || SDK="$ANDROID_HOME"
+          AAPT="$SDK/build-tools/34.0.0/aapt"
+          APKSIGNER="$SDK/build-tools/34.0.0/apksigner"
+          NM="$(find "$SDK/ndk" -name llvm-nm | sort -V | tail -1)"
+          APK=Viewwor-Android-arm64.apk
+          WANT_ID="${APP_ID:-$(sed -n "s/.*<ApplicationId[^>]*>\([^<]*\)<.*/\1/p" android/Viewwor.Android.csproj | head -1)}"
+          WANT_NAME="${APP_NAME:-$(sed -n "s/.*<ApplicationTitle[^>]*>\([^<]*\)<.*/\1/p" android/Viewwor.Android.csproj | head -1)}"
+          $AAPT dump badging "$APK" | grep -q "package: name='$WANT_ID'"
+          # the name under the icon comes from the ApplicationTitle build property through a manifest placeholder
+          $AAPT dump badging "$APK" | grep -q "application-label:'$WANT_NAME'"
+          # versionCode/versionName must match the csproj: the APK shipped versionCode=1 for
+          # every release until this check was added (AndroidVersionCode alone never reached it).
+          VC="$(sed -n "s/.*<ApplicationVersion[^>]*>\([0-9][0-9]*\)<.*/\1/p" android/Viewwor.Android.csproj | head -1)"
+          VN="$(sed -n "s/.*<ApplicationDisplayVersion[^>]*>\([^<]*\)<.*/\1/p" android/Viewwor.Android.csproj | head -1)"
+          $AAPT dump badging "$APK" | grep -q "versionCode='$VC'"
+          $AAPT dump badging "$APK" | grep -q "versionName='$VN'"
+          $AAPT dump badging "$APK" | grep -q "native-code: 'arm64-v8a'"
+          $AAPT dump badging "$APK" | grep -q "sdkVersion:'26'"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libraylib.so"
+          unzip -l "$APK" | grep -q " assets/lastbell/body.lbm$"
+          unzip -l "$APK" | grep -q " assets/lastbell/clips.lbc$"
+          if [ -n "$GAME" ]; then unzip -l "$APK" | grep -q " assets/lastbell/game/game.json$"; fi
+          unzip -o -q "$APK" "lib/arm64-v8a/libraylib.so" -d "$RUNNER_TEMP/apkcheck"
+          "$NM" -D "$RUNNER_TEMP/apkcheck/lib/arm64-v8a/libraylib.so" > "$RUNNER_TEMP/apkcheck/syms.txt"
+          grep -q " T InitWindow" "$RUNNER_TEMP/apkcheck/syms.txt"
+          grep -q " T android_main" "$RUNNER_TEMP/apkcheck/syms.txt"
+          grep -q " T raylib_android_set_game_main" "$RUNNER_TEMP/apkcheck/syms.txt"
+          $APKSIGNER verify "$APK"
+          echo "APK verified: package $WANT_ID, name $WANT_NAME, versions, ABI, SDK floor, assets, native exports, signature"
+          echo "### Android APK: $(du -h "$APK" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Viewwor-Android-arm64
+          path: Viewwor-Android-arm64.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Viewwor-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          body: |
+            **viewwor** - ready-to-play builds of the engine with its sample game. Everything is bundled (self-contained),
+            players do not need to install .NET.
+
+            | Your system | Download | How to run |
+            |---|---|---|
+            | Windows 10/11 64-bit | `Viewwor-Windows-x64.zip` | Unzip, double-click `Viewwor.exe` |
+            | Linux x64 | `Viewwor-Linux-x64.tar.gz` | `tar xzf` then `./Viewwor/Viewwor` |
+            | macOS Apple Silicon (M1-M4) | `Viewwor-macOS-AppleSilicon.zip` | Unzip; right-click the app, "Open" (first launch only) |
+            | macOS Intel | `Viewwor-macOS-Intel.zip` | Unzip; right-click the app, "Open" (first launch only) |
+            | Android 8.0+ (64-bit ARM) | `Viewwor-Android-arm64.apk` | Install the APK (allow "unknown sources" when asked), then play |
+
+            Android: touch controls are built in (virtual stick, buttons, drag for camera);
+            Bluetooth/USB gamepads also work. The APK is release-signed, so future
+            versions install right over this one.
+
+            The builds are not code-signed, so first launch may show a warning:
+            - Windows SmartScreen: "More info" then "Run anyway".
+            - macOS Gatekeeper: right-click the app, "Open" (see HOW-TO-RUN.txt inside the zip).
+
+            Each zip contains the full game with all assets and a HOW-TO-RUN.txt.
+            Checksums: SHA256SUMS.txt.

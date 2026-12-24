@@ -1,0 +1,343 @@
+{
+ "Cross_Punch": {
+  "frames": 56,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 24,
+  "onset": 17,
+  "end": 41,
+  "reach": 0.504,
+  "travel": [
+   -0.0,
+   0.0
+  ],
+  "loop": false
+ },
+ "Crouch_To_Stand": {
+  "frames": 78,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 26,
+  "onset": 9,
+  "end": 77,
+  "reach": 0.087,
+  "travel": [
+   0.183,
+   0.221
+  ],
+  "loop": false
+ },
+ "Elbow_Punching": {
+  "frames": 37,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 19,
+  "onset": 15,
+  "end": 27,
+  "reach": 0.273,
+  "travel": [
+   0.0,
+   0.0
+  ],
+  "loop": false
+ },
+ "Flip_Kick": {
+  "frames": 62,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 31,
+  "onset": 24,
+  "end": 61,
+  "reach": 1.76,
+  "travel": [
+   -0.013,
+   1.29
+  ],
+  "loop": false
+ },
+ "Hit_To_Body": {
+  "frames": 41,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 17,
+  "onset": 17,
+  "end": 17,
+  "reach": 0.164,
+  "travel": [
+   -0.0,
+   -0.0
+  ],
+  "loop": false
+ },
+ "Hook_Punch": {
+  "frames": 66,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 35,
+  "onset": 35,
+  "end": 52,
+  "reach": 0.349,
+  "travel": [
+   -0.0,
+   -0.0
+  ],
+  "loop": false
+ },
+ "Mma_Kick": {
+  "frames": 49,
+  "fps": 30,
+  "limb": "LeftFoot",
+  "hit": 19,
+  "onset": 19,
+  "end": 28,
+  "reach": 1.219,
+  "travel": [
+   -0.0,
+   -0.0
+  ],
+  "loop": false
+ },
+ "Punch_Combo": {
+  "frames": 67,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 26,
+  "onset": 20,
+  "end": 34,
+  "reach": 0.344,
+  "travel": [
+   -0.0,
+   0.0
+  ],
+  "loop": false
+ },
+ "Roll_Kicking": {
+  "frames": 69,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 23,
+  "onset": 18,
+  "end": 68,
+  "reach": 1.529,
+  "travel": [
+   0.108,
+   -0.447
+  ],
+  "loop": false
+ },
+ "Stunned": {
+  "frames": 65,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 35,
+  "onset": 30,
+  "end": 64,
+  "reach": 1.335,
+  "travel": [
+   -0.186,
+   -0.981
+  ],
+  "loop": false
+ },
+ "Taking_Punch": {
+  "frames": 171,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 13,
+  "onset": 6,
+  "end": 13,
+  "reach": 0.177,
+  "travel": [
+   0.0,
+   0.0
+  ],
+  "loop": false
+ },
+ "Throw_Object": {
+  "frames": 147,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 74,
+  "onset": 62,
+  "end": 125,
+  "reach": 0.687,
+  "travel": [
+   -0.0,
+   -0.0
+  ],
+  "loop": false
+ },
+ "Uppercut": {
+  "frames": 41,
+  "fps": 30,
+  "limb": "RightHand",
+  "hit": 10,
+  "onset": 8,
+  "end": 32,
+  "reach": 0.485,
+  "travel": [
+   -0.0,
+   0.0
+  ],
+  "loop": false
+ },
+ "Walking": {
+  "frames": 32,
+  "fps": 30,
+  "limb": "LeftFoot",
+  "hit": 6,
+  "onset": 0,
+  "end": 31,
+  "reach": 0.698,
+  "travel": [
+   -0.0,
+   1.646
+  ],
+  "loop": true,
+  "stride": 1.671
+ },
+ "Walking_Backwards": {
+  "frames": 37,
+  "fps": 30,
+  "limb": "LeftFoot",
+  "hit": 30,
+  "onset": 28,
+  "end": 36,
+  "reach": 0.575,
+  "travel": [
+   0.0,
+   -1.297
+  ],
+  "loop": true,
+  "stride": 1.317
+ },
+ "CMU_Jog": {
+  "frames": 48,
+  "fps": 60,
+  "limb": "LeftFoot",
+  "hit": 21,
+  "onset": 0,
+  "end": 47,
+  "reach": 12.813,
+  "travel": [
+   0.0,
+   39.168
+  ],
+  "loop": true,
+  "stride": 2.207
+ },
+ "CMU_Run": {
+  "frames": 46,
+  "fps": 60,
+  "limb": "LeftFoot",
+  "hit": 20,
+  "onset": 0,
+  "end": 45,
+  "reach": 14.523,
+  "travel": [
+   -0.0,
+   47.84
+  ],
+  "loop": true,
+  "stride": 2.631
+ },
+ "CMU_RunFast": {
+  "frames": 42,
+  "fps": 60,
+  "limb": "LeftFoot",
+  "hit": 17,
+  "onset": 0,
+  "end": 41,
+  "reach": 14.849,
+  "travel": [
+   0.0,
+   50.027
+  ],
+  "loop": true,
+  "stride": 2.819
+ },
+ "CMU_Guard": {
+  "frames": 45,
+  "fps": 30,
+  "limb": "LeftFoot",
+  "hit": 24,
+  "onset": 24,
+  "end": 44,
+  "reach": 7.324,
+  "travel": [
+   0.0,
+   0.0
+  ],
+  "loop": true
+ },
+ "CMU_RiseBack": {
+  "frames": 172,
+  "fps": 30,
+  "limb": "LeftHand",
+  "hit": 111,
+  "onset": 90,
+  "end": 171,
+  "reach": 5.787,
+  "travel": [
+   -1.7,
+   11.764
+  ],
+  "loop": false
+ },
+ "CMU_RiseFront": {
+  "frames": 103,
+  "fps": 30,
+  "limb": "LeftFoot",
+  "hit": 74,
+  "onset": 69,
+  "end": 102,
+  "reach": 15.391,
+  "travel": [
+   -0.63,
+   -10.976
+  ],
+  "loop": false
+ },
+ "CMU_FrontKick": {
+  "frames": 38,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 20,
+  "onset": 9,
+  "end": 37,
+  "reach": 35.664,
+  "travel": [
+   -1.836,
+   13.467
+  ],
+  "loop": false
+ },
+ "CMU_Roundhouse": {
+  "frames": 43,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 21,
+  "onset": 10,
+  "end": 42,
+  "reach": 36.26,
+  "travel": [
+   -2.6,
+   10.964
+  ],
+  "loop": false
+ },
+ "CMU_JumpKick": {
+  "frames": 37,
+  "fps": 30,
+  "limb": "RightFoot",
+  "hit": 17,
+  "onset": 10,
+  "end": 36,
+  "reach": 28.972,
+  "travel": [
+   0.0,
+   37.827
+  ],
+  "loop": false
+ }
+}

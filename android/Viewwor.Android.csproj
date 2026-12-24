@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Viewwor.Android</AssemblyName>
+    <RootNamespace>Viewwor</RootNamespace>
+    <!-- a game of your own: dotnet publish -p:Game=<folder under games/> -p:ApplicationId=com.you.yourgame (docs/DEVICES.md) -->
+    <ApplicationId Condition="'$(ApplicationId)' == ''">com.tejakota.lastbell</ApplicationId>
+    <!-- the name under the icon (AndroidManifest.xml takes it as ${appLabel}) -->
+    <ApplicationTitle Condition="'$(ApplicationTitle)' == ''">Last Bell</ApplicationTitle>
+    <!-- Version numbering: ApplicationVersion is the property that actually reaches the APK's
+         android:versionCode in current .NET Android (dotnet/android#7795; AndroidVersionCode alone
+         has shipped versionCode=1 in every APK since the first one). AndroidVersionCode stays as the
+         single value CI's APK check reads; AndroidManifest.xml gets the same number through the
+         appVersionCode placeholder below, so the three cannot drift apart. A release of your own:
+         -p:ApplicationVersion=10 -p:ApplicationDisplayVersion=1.1.0 -->
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">9</ApplicationVersion>
+    <AndroidVersionCode>$(ApplicationVersion)</AndroidVersionCode>
+    <ApplicationDisplayVersion Condition="'$(ApplicationDisplayVersion)' == ''">1.0.9</ApplicationDisplayVersion>
+    <AndroidManifestPlaceholders>appLabel=$(ApplicationTitle);appVersionCode=$(ApplicationVersion)</AndroidManifestPlaceholders>
+    <DefineConstants>$(DefineConstants);LASTBELL_ANDROID</DefineConstants>
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Release: compile ALL of the game ahead of time, through LLVM. The default ("profiled" AOT) only
+       precompiles startup code and JIT-compiles the rest on the phone, with much weaker code for the per-vertex
+       maths in Skin.cs (character skinning) and the rig solver. Costs a bigger APK and a slower CI build.
+       If a CI runner can't do LLVM, drop EnableLLVM: full AOT alone is still most of the win. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <EnableLLVM>true</EnableLLVM>
+  </PropertyGroup>
+
+  <!-- The whole game, shared with the desktop build. -->
+  <ItemGroup>
+    <Compile Include="../src/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Raylib-cs" Version="8.1.0" />
+  </ItemGroup>
+
+  <!-- Game assets, packed into the APK's assets/ folder; MainActivity unpacks them
+       to the app's files dir on first launch (the game reads them with File IO). -->
+  <ItemGroup>
+    <!-- The build strips the leading "Assets/" folder from Link, so the files land in the APK under
+       lastbell/ (a plain "assets/..." link was stripped too, leaving them at the root where MainActivity
+       never looked, so the game ran with the fallback body, procedural animation and no sound files). -->
+    <!-- the environment's 1k textures are the desktop's: phones load the 512 ones (Gfx.TexSize) -->
+    <AndroidAsset Include="../assets/**/*.*" Exclude="../assets/env/**/*_1k.jpg" Link="Assets/lastbell/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- A game made from a folder (games/<Game>/game.json and its models): packed as lastbell/game/, where the engine
+       looks for it at start (Program.cs). -->
+  <ItemGroup Condition="'$(Game)' != ''">
+    <AndroidAsset Include="../games/$(Game)/**/*.*" Link="Assets/lastbell/game/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- libraylib.so built by android/build_native.sh (raylib 6.0 + native_app_glue + shim). -->
+  <ItemGroup>
+    <AndroidNativeLibrary Include="jniLibs/arm64-v8a/libraylib.so" Abi="arm64-v8a" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# viewwor - one command for everything.
+#
+#   ./run                     build, then play the sample game
+#   ./run game <folder>       build, then play the game in <folder> (a game.json and its models) - try games/starter
+#   ./run test [quick]        the engine checks CI runs: walking, turning, blows, collisions, falls - measured, no window
+#   ./run lab <which> [secs]  one measured set, no window: gait | moves | hits | far | dodges | bench
+#   ./run fight <arena 0-4> [secs] [seed]    an autoplayed, measured fight (drawn; add NODRAW=1 for numbers only)
+#   ./run film <arena 0-4> <secs> <out.mp4>  the same, recorded (needs ffmpeg)
+#   ./run build               build only (Release)
+#   ./run publish <rid>       a self-contained package: win-x64 | linux-x64 | osx-arm64 | osx-x64  ->  out/<rid>/
+#   ./run android [folder] [app.id] ["App name"]   an APK of the sample game or of a game folder  ->  out/android/
+#   ./run clean
+#
+# Anything after the sub-command is passed on to the engine (./run play --arcade, ./run game games/starter --kit ...).
+# VIEWWOR_BIN=<dir with a built Viewwor> skips the build (used by CI to test the published package).
+set -euo pipefail
+cd "$(dirname "$0")"
+ROOT="$PWD"
+CONF=Release
+OUT="$ROOT/bin/$CONF/net8.0"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+
+die() { echo "run: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "'$1' is not installed${2:+ ($2)}"; }
+
+build() {
+  if [ -n "${VIEWWOR_BIN:-}" ]; then OUT="$VIEWWOR_BIN"; return; fi
+  need dotnet "the .NET 8 SDK: https://dotnet.microsoft.com/download"
+  # (EnableSourceControlManagerQueries=false: the repository uses git's SHA-256 object format, which the SDK cannot read)
+  dotnet build Viewwor.csproj -c "$CONF" -v quiet -p:EnableSourceControlManagerQueries=false || die "the build failed"
+}
+
+exe() { if [ -f "$OUT/Viewwor.exe" ]; then echo "$OUT/Viewwor.exe"; else echo "$OUT/Viewwor"; fi; }
+
+# with no display (a server, CI) the engine still needs a window to make its OpenGL context in: a virtual one
+headless() {
+  if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$(uname -s)" = Linux ]; then
+    need xvfb-run "apt install xvfb"
+    xvfb-run -a -s "-screen 0 1280x720x24" "$@"
+  else "$@"; fi
+}
+
+cmd="${1:-play}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  build) build ;;
+
+  play) build; headless "$(exe)" "$@" ;;
+
+  game)
+    [ $# -ge 1 ] || die "which game?   ./run game games/starter"
+    dir="$1"; shift
+    [ -f "$dir/game.json" ] || die "no game.json in '$dir'"
+    build; headless "$(exe)" --game "$(cd "$dir" && pwd)" "$@" ;;
+
+  test)
+    need python3
+    build
+    VIEWWOR_BIN="$OUT" python3 tests/check_engine.py "$@" ;;
+
+  lab)
+    which="${1:-gait}"; [ $# -gt 0 ] && shift
+    secs="${1:-}"; [ $# -gt 0 ] && shift
+    case "$which" in
+      gait)   args=(--autotest 0 "${secs:-30}" "$ROOT/out/lab_gait"   --lab --gait) ;;
+      moves)  args=(--autotest 0 "${secs:-72}" "$ROOT/out/lab_moves"  --lab --moves) ;;
+      hits)   args=(--autotest 1 "${secs:-26}" "$ROOT/out/lab_hits"   --lab) ;;
+      far)    args=(--autotest 1 "${secs:-26}" "$ROOT/out/lab_far"    --lab --far) ;;
+      dodges) args=(--autotest 1 "${secs:-22}" "$ROOT/out/lab_dodges" --lab --dodges) ;;
+      bench)  args=(--autotest 1 "${secs:-90}" "$ROOT/out/lab_bench"  --physlab) ;;
+      *) die "labs: gait | moves | hits | far | dodges | bench" ;;
+    esac
+    build; mkdir -p "$ROOT/out"
+    LB_NODRAW="${NODRAW:-1}" LB_ENGINELOG=1 headless "$(exe)" "${args[@]}" "$@" >/dev/null
+    grep -E "^ENGINE (feet total|blows total|misses|collision|.* he did not go over|.* went over)" "${args[3]}/log.txt" | sed 's/^ENGINE //' || true
+    echo "the whole report: ${args[3]}/log.txt" ;;
+
+  fight)
+    arena="${1:-1}"; secs="${2:-40}"; seed="${3:-11}"; shift $(( $# < 3 ? $# : 3 ))
+    build; mkdir -p "$ROOT/out"
+    LB_SEED="$seed" LB_NODRAW="${NODRAW:-0}" LB_ENGINELOG=1 LB_OVERLAP=1 headless "$(exe)" --autotest "$arena" "$secs" "$ROOT/out/fight_${arena}_$seed" --god "$@" >/dev/null
+    grep -E "^ENGINE (feet total|blows total|misses|inertia total)" "$ROOT/out/fight_${arena}_$seed/log.txt" | sed 's/^ENGINE //' || true
+    echo "the whole report: out/fight_${arena}_$seed/log.txt" ;;
+
+  film)
+    [ $# -ge 3 ] || die "./run film <arena 0-4> <seconds> <out.mp4>"
+    need ffmpeg
+    arena="$1"; secs="$2"; file="$3"; shift 3
+    build; mkdir -p "$ROOT/out"
+    headless "$(exe)" --autotest "$arena" "$secs" "$ROOT/out/film" --god --record "$file" "$@" >/dev/null
+    echo "written: $file" ;;
+
+  publish)
+    rid="${1:-}"; [ -n "$rid" ] || die "./run publish <win-x64 | linux-x64 | osx-arm64 | osx-x64>"
+    need dotnet
+    dotnet publish Viewwor.csproj -c Release -r "$rid" --self-contained true -p:EnableSourceControlManagerQueries=false -o "out/$rid"
+    echo "package: out/$rid  (copy a game folder in as out/$rid/game to ship that game instead of the sample)" ;;
+
+  android)
+    need dotnet
+    game="${1:-}"; appid="${2:-}"; label="${3:-}"
+    props=(-p:EnableSourceControlManagerQueries=false)
+    if [ -n "$game" ]; then
+      [ -f "games/$game/game.json" ] || [ -f "$game/game.json" ] || die "no game.json in '$game' (a folder under games/)"
+      props+=("-p:Game=$(basename "$game")")
+    fi
+    [ -n "$appid" ] && props+=("-p:ApplicationId=$appid")
+    [ -n "$label" ] && props+=("-p:ApplicationTitle=$label")
+    [ -f android/jniLibs/arm64-v8a/libraylib.so ] || android/build_native.sh
+    ( cd android && dotnet publish Viewwor.Android.csproj -c Release "${props[@]}" )
+    mkdir -p out/android && cp android/bin/Release/net8.0-android/*-Signed.apk out/android/
+    ls -lh out/android/*.apk ;;
+
+  clean) rm -rf bin obj out android/bin android/obj ;;
+
+  -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+
+  *) die "unknown command '$cmd'   (./run help)" ;;
+esac

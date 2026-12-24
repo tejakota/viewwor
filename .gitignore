@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+lastbell_settings.txt
+android/jniLibs/
+out/
+__pycache__/

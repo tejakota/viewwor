@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Viewwor</AssemblyName>
+    <RootNamespace>Viewwor</RootNamespace>
+    <ApplicationIcon>Viewwor.ico</ApplicationIcon>
+    <NoWarn>$(NoWarn);CS0219;CS0414;CS0169</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the engine's assets (sample models, captured motion, sounds, environment) -->
+    <None Include="assets/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- games made from folders, so that "Viewwor --game games/starter" works from the build output too -->
+    <None Include="games/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the Android port lives in android/ and builds from its own project file -->
+    <Compile Remove="android/**" />
+    <None Remove="android/**" />
+    <Compile Remove="tools/**" />
+    <Compile Remove="tests/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- raylib 6.0 bindings; the NuGet package ships the native raylib library for Windows/Linux/macOS -->
+    <PackageReference Include="Raylib-cs" Version="8.1.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,33 @@
+Environment assets - all CC0 (public domain), credited with thanks though not required.
+
+Materials from ambientCG (https://ambientcg.com):
+  Concrete  Concrete031  https://ambientcg.com/view?id=Concrete031
+  Grass     Grass004  https://ambientcg.com/view?id=Grass004
+  Tiles     Tiles141  https://ambientcg.com/view?id=Tiles141
+  Asphalt   Asphalt031  https://ambientcg.com/view?id=Asphalt031
+  Planks    Planks037A  https://ambientcg.com/view?id=Planks037A
+  Dirt      Ground054  https://ambientcg.com/view?id=Ground054
+  Brick     Bricks059  https://ambientcg.com/view?id=Bricks059
+  Metal     CorrugatedSteel005  https://ambientcg.com/view?id=CorrugatedSteel005
+  Plaster   PaintedPlaster017  https://ambientcg.com/view?id=PaintedPlaster017
+  Wood      Wood049  https://ambientcg.com/view?id=Wood049
+  Bark      Bark014  https://ambientcg.com/view?id=Bark014
+  Cotton    Fabric030  https://ambientcg.com/view?id=Fabric030
+  Twill     Fabric061  https://ambientcg.com/view?id=Fabric061
+  Leather   Leather030  https://ambientcg.com/view?id=Leather030
+  Check     Fabric080  https://ambientcg.com/view?id=Fabric080
+
+Models from Poly Haven (https://polyhaven.com):
+  wooden_crate_01  https://polyhaven.com/a/wooden_crate_01
+  barrel_03  https://polyhaven.com/a/barrel_03
+  cardboard_box_01  https://polyhaven.com/a/cardboard_box_01
+  plastic_crate_02  https://polyhaven.com/a/plastic_crate_02
+  painted_wooden_bench  https://polyhaven.com/a/painted_wooden_bench
+  SchoolDesk_01  https://polyhaven.com/a/SchoolDesk_01
+  SchoolChair_01  https://polyhaven.com/a/SchoolChair_01
+  cement_bag  https://polyhaven.com/a/cement_bag
+  hanging_industrial_lamp  https://polyhaven.com/a/hanging_industrial_lamp
+  plastic_monobloc_chair_01  https://polyhaven.com/a/plastic_monobloc_chair_01
+  brass_pot_01  https://polyhaven.com/a/brass_pot_01
+  propane_tank  https://polyhaven.com/a/propane_tank
+  old_tyre  https://polyhaven.com/a/old_tyre

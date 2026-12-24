@@ -1,0 +1,17 @@
+{
+  "_comment": "bust_minus_underbust_cm: cup size by EN 13402 (B = 14-16 cm; 34B is the most common size in India, so the woman is 15 cm). Character presets for build_kit.py. Heights: NCD-RisC (adults, Indians born 1996) and the IAP-2015-based Indian growth reference (children). gender 0 = female, 1 = male; weight / muscle 0..1 (0.5 = average); features: any runtime key name from features.json (or a MakeHuman target path) with a value, baked into the character's base shape.",
+  "characters": [
+    {"name": "man", "gender": 1.0, "years": 30, "height": 1.649, "weight": 0.5, "muscle": 0.5, "hair": "short", "bottom": "trousers",
+     "skin": [0.55, 0.36, 0.25], "top": [0.20, 0.33, 0.52], "pants": [0.16, 0.15, 0.16], "shoes": [0.12, 0.08, 0.06], "features": {}},
+    {"name": "woman", "gender": 0.0, "years": 30, "height": 1.526, "weight": 0.5, "muscle": 0.5, "hair": "bun", "bottom": "trousers",
+     "skin": [0.60, 0.40, 0.29], "top": [0.62, 0.15, 0.24], "pants": [0.12, 0.14, 0.25], "shoes": [0.45, 0.30, 0.20], "features": {}, "sex_partner": "man", "puberty": 1.0, "bust_minus_underbust_cm": 15.0},
+    {"name": "boy", "gender": 1.0, "years": 14, "height": 1.606, "weight": 0.5, "muscle": 0.5, "hair": "short", "bottom": "trousers",
+     "skin": [0.53, 0.35, 0.24], "top": [0.90, 0.90, 0.92], "pants": [0.10, 0.15, 0.30], "shoes": [0.06, 0.06, 0.07], "features": {}},
+    {"name": "girl", "gender": 0.0, "years": 12, "height": 1.487, "weight": 0.5, "muscle": 0.5, "hair": "ponytail", "bottom": "skirt",
+     "skin": [0.58, 0.39, 0.27], "top": [0.90, 0.90, 0.92], "pants": [0.10, 0.15, 0.30], "shoes": [0.06, 0.06, 0.07], "features": {}, "sex_partner": "boy", "puberty": 0.5},
+    {"name": "kid_boy", "gender": 1.0, "years": 6, "height": 1.146, "weight": 0.5, "muscle": 0.5, "hair": "short", "bottom": "trousers",
+     "skin": [0.56, 0.37, 0.26], "top": [0.95, 0.70, 0.15], "pants": [0.25, 0.30, 0.45], "shoes": [0.80, 0.20, 0.15], "features": {}},
+    {"name": "kid_girl", "gender": 0.0, "years": 6, "height": 1.133, "weight": 0.5, "muscle": 0.5, "hair": "ponytail", "bottom": "skirt",
+     "skin": [0.59, 0.40, 0.28], "top": [0.45, 0.75, 0.55], "pants": [0.55, 0.25, 0.55], "shoes": [0.85, 0.85, 0.88], "features": {}}
+  ]
+}

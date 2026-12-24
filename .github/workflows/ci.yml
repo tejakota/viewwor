@@ -1,0 +1,71 @@
+name: Engine checks
+
+# Builds the engine and runs `./run test`: scripted scenes without a window, measured by the engine's own
+# audit and held to limits (tests/check_engine.py, docs/TESTING.md). The table of what was measured is
+# written to the run's summary page; the full reports are kept as an artifact.
+#
+# NOTE: this repository uses git's SHA-256 object format. actions/checkout cannot fetch such a
+# repository, so the source is fetched by ref name; the .NET SDK's git reader cannot parse it either,
+# hence EnableSourceControlManagerQueries=false (./run passes it).
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  test:
+    name: Build and test (Linux, software OpenGL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source (SHA-256 compatible)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 --no-tags origin "+${{ github.ref }}"
+          git checkout --detach -q 'FETCH_HEAD^{commit}'
+          echo "Checked out: $(git log -1 --oneline)"
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # No GPU on the runner: the engine draws into a virtual display with Mesa's software OpenGL.
+      - name: Install a virtual display and software OpenGL
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri libx11-6 libxrandr2 libxi6 libxcursor1 libxinerama1
+
+      - name: Build
+        run: ./run build
+
+      - name: Engine checks
+        env:
+          VIEWWOR_TEST_OUT: ${{ runner.temp }}/viewwor-test
+        run: ./run test
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-check-reports
+          path: |
+            ${{ runner.temp }}/viewwor-test/**/log.txt
+            ${{ runner.temp }}/viewwor-test/**/*.png
+          if-no-files-found: ignore
+          retention-days: 14
