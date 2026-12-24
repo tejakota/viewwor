@@ -15,7 +15,7 @@
   <ItemGroup>
     <!-- the engine's assets (sample models, captured motion, sounds, environment) -->
     <None Include="assets/**" CopyToOutputDirectory="PreserveNewest" />
-    <!-- games made from folders, so that "Viewwor --game games/starter" works from the build output too -->
+    <!-- games made from folders: the build output can start one too (./run game games/starter) -->
     <None Include="games/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
