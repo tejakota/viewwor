@@ -20,8 +20,9 @@ Requirements: desktop OpenGL 3.3 (Windows, Linux, macOS 12+); Android 8.0+ on 64
 Said plainly, because "runs well on any device" is a claim only measurements on those devices can back:
 
 - **Nothing here was run on a phone, or on a real graphics card, during this work.** The engine was built and
-  measured on a machine without a GPU. The Android project builds in CI; whether the APK plays well on a given phone
-  is for you to try. Presets, first-run tuning and adaptive resolution are in the code and were exercised in software
+  measured on a machine without a GPU. CI builds the APK and checks what is in it (application id, name, version,
+  the native library, the assets, the signature); it does not start it. Whether it plays well on a given phone is
+  for you to try. Presets, first-run tuning and adaptive resolution are in the code and were exercised in software
   only.
 - Characters loaded from model files have one level of detail: a crowd of 39k-triangle characters costs the same
   near and far. On a weak phone, use lighter models (the loader takes any triangle count) or the built-in body.

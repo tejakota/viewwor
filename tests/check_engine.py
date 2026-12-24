@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The engine's checks: scripted scenes run without a window, measured by the engine's own audit, held to limits.
 
-    ./run test            everything (about four minutes on two cores)
+    ./run test            everything (under two minutes on two cores)
     ./run test quick      the walking and manoeuvre labs only
     ./run test <name>...  only the named checks (gait moves hits far dodges bench fights game arcade)
 
@@ -120,7 +120,8 @@ def bench():
 
 
 def fights():
-    """Two seeded, autoplayed fights. The same seed gives the same fight only on the same build, so these are wide."""
+    """Two seeded, autoplayed fights. The same seed gives the same fight only on the same build and the same machine
+    (CI's school yard fight shook its legs 2.3 times a second where this fight, built here, did 1.7), so these are wide."""
     c = Check("fights")
     for arena, seed in ((1, 11), (0, 12)):
         tag = f"fight{arena}"
@@ -130,7 +131,7 @@ def fights():
             continue
         where = "school yard" if arena == 1 else "warehouse"
         c.limit(f"{where}: feet sliding", num(r"feet total: ([\d.]+)%", log), most=18, unit=" %")
-        c.limit(f"{where}: leg shakes per fighter-second", num(r"leg shake ([\d.]+) per fighter-second", log), most=3.0)
+        c.limit(f"{where}: leg shakes per fighter-second", num(r"leg shake ([\d.]+) per fighter-second", log), most=4.0)
         jumps = [float(x) for x in re.findall(r"jump= *([\d.]+)", log)]
         c.limit(f"{where}: furthest a body is moved in one step", max(jumps) if jumps else None, most=45, unit=" cm")
         c.limit(f"{where}: blows landed", num(r"blows total: (\d+) landed", log), least=5)

@@ -1,7 +1,7 @@
 # Testing the engine
 
-    ./run test            everything CI runs (about four minutes)
-    ./run test quick      the walking and manoeuvre labs only (under a minute)
+    ./run test            everything CI runs (one to two minutes)
+    ./run test quick      the walking and manoeuvre labs only (20 seconds)
     ./run test bench      one check by name: gait moves hits far dodges bench fights game arcade
 
 `./run test` builds the engine and runs `tests/check_engine.py`: scripted scenes, played without a window, measured
@@ -25,9 +25,10 @@ On a machine without a display (a server, CI) the engine draws into a virtual on
 | `game` | `games/starter` loaded from its `game.json` and **drawn** for three seconds | it loads, draws and writes its pictures |
 | `arcade` | a fight with `LB_PHYS=0` | the engine as it was before the physics work still runs |
 
-The labs and the bench are repeatable: the same build gives the same numbers every time. A fight is repeatable
-only on the same build (the seed fixes the random numbers, but any change to the code changes what happens next), so
-fights are held to wide limits and compared as an average over several.
+The labs and the bench are repeatable: the same build gives the same numbers every time, on this machine and on
+CI's. A fight is repeatable only on the same build and the same machine (the seed fixes the random numbers, but any
+change to the code, or a maths library that rounds differently, changes what happens next), so fights are held to
+wide limits and compared as an average over several.
 
 ## What the numbers mean
 
