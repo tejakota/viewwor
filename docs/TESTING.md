@@ -33,6 +33,7 @@ wide limits and compared as an average over several.
 ## What the numbers mean
 
 - **Sliding.** A foot is *on the floor* in a step when its sole is within 0.5 cm of it and its leg carries weight. It
+  (A foot that was in the air a step ago has just landed: that step is not counted, unless `LB_SLIDESTRICT=1`.) It
   is *sliding* in that step when the slowest point of the sole moves faster than 0.3 m/s over the ground. Reported
   as the share of on-floor steps that slide, and as centimetres slid per fighter per second.
 - **Leg shake.** A knee, thigh or ankle that goes one way, back, and the first way again in three consecutive
@@ -46,6 +47,11 @@ wide limits and compared as an average over several.
   (12 m/s for a fist, 18 m/s for a foot); the share of its steps above that.
 - **Under the skin.** The share of frames in which some part of one man's limb is more than 3 cm inside another
   standing man's body (the bodies' collision shapes, the same ones the contact code uses).
+- **Any parts into each other.** The deepest overlap between any two men, the falling and the lying included, with every
+  body part as a row of balls and a hand as a fist.
+- **Feet off the floor.** The share of steps at under 2 m/s with neither sole within 1.5 cm of the floor. Kept so that
+  sliding cannot be "fixed" by lifting feet.
+- **Limp bodies.** How far a bone is stretched, and how far a joint is drawn from where the limp body has it, at worst.
 - **Jump.** The furthest any body's position moves in a single step, and which part of the step moved it.
 - **Inertia.** The share of steps in which a body's acceleration, taken over a tenth of a second and leaving out
   the steps in which it is struck, is more than its shoes' grip on the floor can give it (0.9 g).
@@ -68,6 +74,11 @@ Switches (environment variables) that the audit and the labs understand:
 | `LB_FEETDETAIL=1` | break the sliding down by state, blow and body speed |
 | `LB_FEETTRACE="<scene>"` | write every step of the feet in that lab scene to `/tmp/feettrace.txt` (`"@<scene>"`: the hero's) |
 | `LB_PHYS=0` or `--arcade` | the engine as it was: none of `src/Core/Phys.cs` |
+| `LB_SLIDELOG=<file>` | write every slide, every leg shake and every step with no foot down to a file |
+| `LB_TRACEWHO=<name>`, `LB_TRACET=<from>,<to>` | with `LB_FEETTRACE` set: one fighter's feet in a fight |
+| `LB_LIMBTRACE=<name>`, `LB_LIMBT0`, `LB_LIMBT1`, `LB_LIMBALL=1` | what leads or stops his limbs, step by step |
+| `LB_PLANTLOG=<name>`, `LB_OVERTRACE=1`, `LB_RAGTRACE=1`, `LB_OVPAIRS=1` | the footwork's plan; stepping over; limp bodies; which parts overlap |
+| `LB_LIMBGUARD=0`, `LB_NOSLIP=0`, `LB_LEGINERTIA=0`, `LB_ONEFOOT=0`, `LB_STEPOVER=0`, `LB_RAGDOLL=0`, `LB_TURNLIMIT=0`, `LB_OFFFEET=0`, `LB_POSELAST=0`, `LB_RUNBLOWS=0`, `LB_PACELOOP=0`, `LB_LIMBLANDS=0`, `LB_DRAWSOLVED=0`, `LB_SOFTKNEE=0` | the same, for the rules of this version |
 | `LB_HOLDONSKIN=0`, `LB_STRICTCONTACT=0`, `LB_STEADYPUSH=0`, `LB_ARMSHOVE=1`, `LB_NOSKINSTOP=1`, `LB_NOLIMBSTOP=1`, `LB_HOLDKICK=0` | switch one rule of the physics off, to see what it does |
 
 ## What the checks do not cover

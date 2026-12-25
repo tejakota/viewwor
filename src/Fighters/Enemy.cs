@@ -343,7 +343,9 @@ public class Enemy : Fighter
         if (U.FlatDist(Pos, hero.Pos) > 2.6f) return;
         if (Vector3.Dot(Fwd, U.Norm(U.Flat(hero.Pos - Pos))) < 0.5f) return;
         if (U.Chance(Def.Block * Game.I.Aggression)) { SetState(FState.Block); MoveVel = Vector3.Zero; }
-        else if (Kind == EKind.Runner && U.Chance(0.15f)) { Knock = -Fwd * 4f; }
+        // (a runner sometimes skips back out of the way: on his own legs, as fast as they take him - it used to be a
+        // velocity of 4 m/s given to him in one step, 240 m/s^2, with his feet sliding after it)
+        else if (Kind == EKind.Runner && U.Chance(0.15f)) { if (Phys.On) retreatT = MathF.Max(retreatT, 0.45f); else Knock = -Fwd * 4f; }
     }
 
     public override HitResult ReceiveHit(Fighter attacker, AttackDef a, float dmg, Vector3 dir)

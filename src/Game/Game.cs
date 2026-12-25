@@ -264,13 +264,23 @@ public partial class Game
             Separate();
             BuildSolids();
             SeparateBodies();
-            SolveContacts();
-            SeparateBodies();   // what the limbs could not clear by moving, the bodies give way to
+            bool poseLast = Phys.On && Phys.PoseLast;
+            if (!poseLast)
+            {
+                SolveContacts();
+                SeparateBodies();   // what the limbs could not clear by moving, the bodies give way to
+            }
             LimitPushes();
             EngineLog.Stage(this, "contact pushes");
             BodiesOutOfSolids();
             EngineLog.Stage(this, "out of solids");
             BarrelsAndBodies();
+            if (poseLast)
+            {   // every body is where this step leaves it: now the poses, then the limbs against each other
+                foreach (var f in Fighters.ToList()) f.PoseStep();
+                SolveContacts();
+            }
+            foreach (var f in Fighters) f.RecordFeet();
             UpdateItems(dt);
             ItemsSolid();
             UpdateProps(dt);

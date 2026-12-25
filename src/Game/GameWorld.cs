@@ -69,7 +69,12 @@ public partial class Game
                 {   // and it is counted when the fist / foot, as drawn, has reached him - not at the first moment of the
                     // active window while it is still on its way (the last step of the window: within a hand's breadth)
                     attacker.ImpactPoint(a, t, out float sg);
-                    bool lastChance = attacker.AtkT >= a.Startup + a.Active - 1f / 50f;
+                    // (stopped on him in the last step - on the arm he holds in its way too, which then gives - it has met him)
+                    if (Phys.LimbGuard && attacker.Touched == t && attacker.TouchedT > attacker.Time - 0.04f) sg = MathF.Min(sg, 0);
+                    // (not while the blow's clock is waiting for a limb that is at its speed: it is still on its way, and
+                    // the window does not close before it is there)
+                    bool lastChance = attacker.AtkT >= a.Startup + a.Active - 1f / 50f
+                                      && !(Phys.LimbGuard && Phys.PaceLoop && attacker.StrikeLag > 0.01f * attacker.Scale && attacker.StrikeLagT > attacker.Time - 0.05f);
                     // (at the window's end a limb still a hand's breadth away counts only if it is arriving: closing, in
                     // this step, at least what is left. A fist that has stopped 7 cm short - the arm at its length -
                     // has missed; it used to be counted from there.)
@@ -104,7 +109,7 @@ public partial class Game
                 continue;
             }
             float dmg = a.UsesWeapon && attacker.Held != null ? attacker.Held.Def.Damage * (a.Kind == AtkKind.WeaponSmash ? 1.4f : 1f) : a.Damage;
-            dmg *= attacker.AtkPower * (attacker.IsPlayer ? HeroDamage : 1);
+            dmg *= attacker.AtkPower * (attacker.IsPlayer ? HeroDamage : 1) * (Phys.On ? attacker.IsPlayer ? Phys.HeroBlow : attacker is Enemy ? Phys.GangBlow : 1 : 1);
             EngineLog.PreHit(attacker, t, a);
             var res = t.ReceiveHit(attacker, a, dmg, dir);
             EngineLog.PostHit(attacker, t, a, res);
@@ -156,7 +161,8 @@ public partial class Game
             case HitResult.Miss: return;
             case HitResult.Parried:
                 attacker.StunTime = 0.9f; attacker.SetState(FState.Stagger);
-                attacker.Knock = dir * 2.2f;
+                // (thrown back by his own blow turned aside: a push of ~70 N.s, 1 m/s - not 2.2 m/s from a forearm)
+                attacker.Knock = dir * (Phys.On ? 1.0f : 2.2f);
                 Sfx.Play("block", 1f, 1.4f);
                 Fx.Spark(contact, U.C(255, 240, 200), 6, 3);
                 Hero.Parries++;

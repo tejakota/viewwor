@@ -47,24 +47,39 @@ public partial class Game
         _ => f is MasterNpc ? 0.15f : 1f,
     } / MathF.Max(0.5f, f.Mass / 68f);
 
+    /// <summary>For the measure: the body's balls, with the hands as the fists they are (the fitted shape is an open
+    /// hand's: a fist touching a jaw read as six centimetres inside it).</summary>
+    static List<Ball> MeasureBalls(Fighter f)
+    {
+        var l = BallsOf(f);
+        for (int i = l.Count - 1; i >= 0; i--) if (l[i].Bone is Skin.LHand or Skin.RHand) l.RemoveAt(i);
+        foreach (int h in new[] { Skin.LHand, Skin.RHand }) l.Add(new Ball { C = Vector3.Transform(new Vector3(0, -0.075f, 0), f.Bones[h]), R = 0.045f * f.Scale, Bone = h });
+        return l;
+    }
+
     /// <summary>Test: the deepest overlap between any two bodies as drawn now (after separation), and who.</summary>
     public (float depth, string who) MeasureBodyOverlap()
     {
         var list = Fighters.Where(f => !f.Removed && f.HasBones && f.State is not (FState.Grabbed or FState.Falling)).ToList();
-        float worst = 0; string who = "";
+        float worst = 0; string who = ""; ovSeen.Clear();
         for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
                 var a = list[i]; var b = list[j];
                 if (U.FlatDist(a.Pos, b.Pos) > 2.2f * MathF.Max(a.Scale, b.Scale)) continue;
-                var A = BallsOf(a).ToArray(); var B = BallsOf(b);
+                var A = MeasureBalls(a).ToArray(); var B = MeasureBalls(b);
                 foreach (var p in A) foreach (var q in B)
                 {
                     float pen = p.R + q.R - (p.C - q.C).Length();
                     if (pen > worst) { worst = pen; who = $"{a.Name} {a.State} {Skin.BoneNames[p.Bone]} / {b.Name} {b.State} {Skin.BoneNames[q.Bone]}"; }
                     if (pen > 0.03f) { string k = Part(p.Bone) + "-" + Part(q.Bone); OverlapParts[k] = OverlapParts.GetValueOrDefault(k) + 1; }
+                    if (OvPairs && pen > 0.06f) { string k = $"{(a.State == FState.Attack ? "Att" : Low(a) ? "Low" : "Std")}.{Skin.BoneNames[p.Bone].Split('.')[0]}|{(b.State == FState.Attack ? "Att" : Low(b) ? "Low" : "Std")}.{Skin.BoneNames[q.Bone].Split('.')[0]}"; if (ovSeen.Add((a, b, p.Bone, q.Bone))) PairCount[k] = PairCount.GetValueOrDefault(k) + 1; }
                 }
             }
+        if (OvPairs && worst > 0.10f)
+        {
+            foreach (var f in list) if (who.Contains(f.Name + " " + f.State) ) Console.WriteLine($"OVL t={FightTime:0.00} {worst * 100:0} {who} :: {f.Name} {f.State} st={f.StateT:0.00} pos={f.Pos.X:0.00},{f.Pos.Z:0.00} limp={f.Limp} over={(f.Over != null ? f.Over.Name : "-")} knee={f.Bones[Skin.LShin].Translation.Y:0.00}/{f.Bones[Skin.RShin].Translation.Y:0.00} hip={f.Bones[Skin.LThigh].Translation.Y:0.00} v={f.Vel.Length():0.0}");
+        }
         return (worst, who);
     }
 
@@ -79,7 +94,7 @@ public partial class Game
         float worst = 0; string who = ""; bool strike = false;
         foreach (var b in list)
         {
-            skinShapes.Clear(); Rig.BodyShapes(b.Bones, b.Scale, skinShapes, false);
+            skinShapes.Clear(); Rig.FightShapes(b.Bones, b.Scale, skinShapes);
             foreach (var a in list)
             {
                 if (a == b || U.FlatDist(a.Pos, b.Pos) > 2.2f * MathF.Max(a.Scale, b.Scale)) continue;
@@ -95,6 +110,7 @@ public partial class Game
                         foreach (var sh in skinShapes)
                         {
                             float pen = Rig.Inside(sh, pt, r, out _);
+                            if (pen > 0.03f) { string k = (limb == sl ? "striking " : "") + name + " in " + Part(sh.Bone); SkinParts[k] = SkinParts.GetValueOrDefault(k) + 1; }
                             if (pen > worst) { worst = pen; strike = limb == sl; who = $"{a.Name} {a.State}{(limb == sl ? " " + a.Atk.Kind : "")} {(limb % 2 == 0 ? "left" : "right")} {name} in {b.Name} {b.State} {Skin.BoneNames[sh.Bone]}"; }
                         }
                 }
@@ -103,7 +119,11 @@ public partial class Game
         return (worst, who, strike);
     }
 
-    public static readonly Dictionary<string, int> OverlapParts = new();
+    public static readonly Dictionary<string, int> OverlapParts = new(), PairCount = new();
+    static readonly HashSet<(Fighter, Fighter, int, int)> ovSeen = new();
+    static readonly bool OvPairs = Environment.GetEnvironmentVariable("LB_OVPAIRS") == "1";
+    /// <summary>Which limb point was more than 3 cm under which part's skin, counted over the run (point-frames).</summary>
+    public static readonly Dictionary<string, int> SkinParts = new();
     static string Part(int b) => b == Skin.LHand || b == Skin.RHand || b == Skin.LFore || b == Skin.RFore || b == Skin.LUp || b == Skin.RUp ? "arm"
         : b == Skin.LFoot || b == Skin.RFoot || b == Skin.LShin || b == Skin.RShin ? "lowerleg" : b == Skin.LThigh || b == Skin.RThigh ? "thigh" : "trunk/head";
 
@@ -112,6 +132,9 @@ public partial class Game
     void SolveContacts()
     {
         var list = Fighters.Where(f => !f.Removed && f.State is not FState.Falling).ToList();
+        // (a man throwing a blow first: his limb has the right of way, and the others' arms then give way to where it is)
+        // (...then the other men on their feet, then the men on the floor, who give way to everyone)
+        if (Phys.On && Phys.LimbGuard) list = list.OrderBy(f => f.State == FState.Attack ? 0 : Low(f) ? 2 : 1).ToList();
         foreach (var f in list) f.RefreshBones();
         Rig.EvalBudget = Rig.SolverOld ? int.MaxValue : Rig.EvalBudgetPerFrame;      // skeleton checks for the whole crowd this frame (~1.5 ms on a slow machine)
         // the second pass is for bodies whose neighbours moved their limbs in the first: a man with nobody within
@@ -126,14 +149,21 @@ public partial class Game
                 if (pass == 1 && !crowded[fi]) continue;
                 var f = list[fi];
                 Rig.Obstacles.Clear();
-                foreach (var o in list)
-                    if (o != f && U.FlatDist(o.Pos, f.Pos) < 2.2f * MathF.Max(o.Scale, f.Scale))
+                Fighter.GuardOwners.Clear();
+                for (int oi = 0; oi < list.Count; oi++)
+                {
+                    var o = list[oi];
+                    if (oi == fi) continue;
+                    if (U.FlatDist(o.Pos, f.Pos) < 2.2f * MathF.Max(o.Scale, f.Scale))
                     {
                         // a standing man is kept off a man on the floor by where he may stand and put his feet (GameReal):
                         // his legs are not also swung up out of him by the limb solver - only a stomp's leg is its business
-                        if (Phys.On && o.State is FState.Down or FState.KO && !Low(f) && !(f.State == FState.Attack && f.Atk != null && f.Atk.OnlyDowned)) continue;
-                        Rig.BodyShapes(o.Bones, o.Scale, Rig.Obstacles, false);
+                        // (the limb controller leads a free leg round him like round anything: it has a memory, and does)
+                        if (Phys.On && !Phys.LimbGuard && o.State is FState.Down or FState.KO && !Low(f) && !(f.State == FState.Attack && f.Atk != null && f.Atk.OnlyDowned)) continue;
+                        Fighter.GuardOwners.Add((Rig.Obstacles.Count, o));
+                        Rig.FightShapes(o.Bones, o.Scale, Rig.Obstacles);
                     }
+                }
                 f.SolveLimbs();
             }
         Rig.Obstacles.Clear();

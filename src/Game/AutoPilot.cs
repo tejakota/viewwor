@@ -214,6 +214,7 @@ public class AutoPilot
             MotionLog.Close();
             log.Add("free gait calibration (per 0.5 m/s): stride " + string.Join(", ", Fighter.FreeStride.Select(x => x.ToString("0.00"))) + " | swing " + string.Join(", ", Fighter.FreeAmp.Select(x => x.ToString("0.00"))));
             log.Add($"planted feet: {Fighter.Plants} plants, {Fighter.Lifts} lifted by the animation, {Fighter.Steps} steps ({Fighter.StepsStretch} leg at full stretch, {Fighter.StepsTurn} turning, {Fighter.StepsTidy} tidying the stance); IK check: worst ankle error {Fighter.IKErr * 1000:0.0} mm");
+            log.Add($"limb controller: largest difference between a limb's end as solved and as the skeleton had it {Fighter.GuardWorstError * 100:0.0} cm");
             if (OverlapLog) log.Add("overlapping parts (frames >3 cm): " + string.Join(", ", Game.OverlapParts.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}")));
             if (OverlapLog) log.Add($"bodies in crates / walls: {100f * solBody / MathF.Max(1, solN):0.0}% of frames more than 3 cm, deepest {solBodyW * 100:0.0} cm ({solBodyWho})");
             if (OverlapLog) log.Add($"items on the floor in a body / box / item: {100f * solItem / MathF.Max(1, solN):0.0}% of frames more than 3 cm, deepest {solItemW * 100:0.0} cm ({solItemWho})");
@@ -373,11 +374,15 @@ public class AutoPilot
             if (GaitLog.On) GaitLog.Dump(log);
             if (OverlapLog && ovN > 0)
             {
+                log.Add($"limb controller: largest difference between a limb's end as solved and as the skeleton had it {Fighter.GuardWorstError * 100:0.0} cm");
+                if (Fighter.PlantLog != null) File.WriteAllLines("/tmp/planttrace.txt", Fighter.PlantTrace);
+                if (Game.PairCount.Count > 0) log.Add("pairs deeper than 6 cm (pair-frames): " + string.Join(", ", Game.PairCount.OrderByDescending(k => k.Value).Take(26).Select(k => $"{k.Key} {k.Value}")));
                 log.Add("overlapping parts (frames >3 cm): " + string.Join(", ", Game.OverlapParts.OrderByDescending(k => k.Value).Take(8).Select(k => $"{k.Key} {k.Value}")));
                 log.Add($"bodies in crates / walls: {100f * solBody / MathF.Max(1, solN):0.0}% of frames more than 3 cm, deepest {solBodyW * 100:0.0} cm ({solBodyWho})");
                 log.Add($"bodies: {ovN} frames, {100f * ovOver / MathF.Max(1, ovN):0.0}% with two bodies more than 3 cm into each other; deepest {ovWorst * 100:0.0} cm ({ovWho})");
                 log.Add($"bodies deeper: {100f * ov6 / MathF.Max(1, ovN):0.0}% of frames more than 6 cm, {100f * ov10 / MathF.Max(1, ovN):0.0}% more than 10 cm");
                 log.Add($"under the skin: a limb more than 3 cm inside another standing body in {100f * sk3 / MathF.Max(1, ovN):0.0}% of frames (the striking limb in {100f * sk3s / MathF.Max(1, ovN):0.0}%), more than 6 cm in {100f * sk6 / MathF.Max(1, ovN):0.0}%, more than 10 cm in {100f * sk10 / MathF.Max(1, ovN):0.0}%; deepest {skWorst * 100:0.0} cm ({skWho})");
+                log.Add("under the skin by part: " + string.Join(", ", Game.SkinParts.OrderByDescending(kv => kv.Value).Take(14).Select(kv => $"{kv.Key} {kv.Value}")));
             }
         log.Add($"END screen={g.Screen} reason={g.DefeatReason} kos={g.Hero?.KOs} slams={g.Hero?.Slams} ringouts={g.Hero?.RingOuts} maxCombo={g.Hero?.MaxCombo} dmgTaken={g.Hero?.DamageTaken:0}");
             File.WriteAllLines(Path.Combine(Dir, "log.txt"), log);

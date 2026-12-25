@@ -74,16 +74,19 @@ public static class EngineLog
     static readonly Dictionary<string, (int n, int inside, float worst)> legByScope = new();
     static readonly List<float> fallTimes = new();
     static float simT;
+    public static float SimT => simT;
 
     // ---------------------------------------------------------------- feet and legs
-    // sliding: a foot whose sole is on the floor does not move over it. Each step, the lowest point of each sole
-    // (heel, ball or toe): if it is within 2.5 cm of the floor its horizontal travel is a slide.
+    // sliding: a foot whose sole is on the floor does not move over it. Each step, for each foot that carries the
+    // body - its lowest sole point within 5 mm of the floor, now and a step ago (a foot that was in the air a step ago
+    // has come down in this step: that is a landing, not a slide) - the least horizontal travel of the sole points
+    // near the floor is the slide; more than 0.3 m/s is counted.
     // shaking: a knee, a thigh or an ankle that goes one way and straight back the other within two steps.
     static readonly Vector3[] Sole = { new(0, -0.10f, -0.045f), new(0, -0.10f, 0.15f), new(0, -0.095f, 0.22f) };
-    class FootTrack { public readonly Vector3[] P = new Vector3[3]; public bool Has; public float Knee, dKnee; public Vector3 Thigh, dThigh, Ank, dAnk; public bool HasD, RK, RT, RA; }
+    class FootTrack { public readonly Vector3[] P = new Vector3[3]; public bool Has; public float LowWas = 1; public float Knee, dKnee; public Vector3 Thigh, dThigh, Ank, dAnk; public bool HasD, RK, RT, RA; }
     class Feet { public readonly FootTrack[] F = { new(), new() }; public Vector3 Pos; }
     static readonly Dictionary<Fighter, Feet> feet = new();
-    class SlideStat { public int Down, Sliding; public float Slid, Travel, Secs; public int KneeFlick, ThighFlick, AnkFlick; public float WorstSlide; public string At = ""; }
+    class SlideStat { public int Slow, NoFoot; public int Down, Sliding; public float Slid, Travel, Secs; public int KneeFlick, ThighFlick, AnkFlick; public float WorstSlide; public string At = ""; }
     static readonly SortedDictionary<string, SlideStat> slide = new();
     // ---- which part of a step moved a body furthest (a body should never be put somewhere: every cause of a jump is named)
     static readonly Dictionary<Fighter, Vector3> stagePos = new();
@@ -119,7 +122,15 @@ public static class EngineLog
     static readonly bool Detail = Environment.GetEnvironmentVariable("LB_FEETDETAIL") == "1";
 
     static readonly string feetTrace = Environment.GetEnvironmentVariable("LB_FEETTRACE");
+    // LB_TRACEWHO=<part of a name> LB_TRACET=<from>,<to>: in a fight, trace that fighter's feet between those times
+    static readonly string traceWho = Environment.GetEnvironmentVariable("LB_TRACEWHO");
+    static readonly float traceT0 = float.Parse((Environment.GetEnvironmentVariable("LB_TRACET") ?? "0,1e9").Split(',')[0], System.Globalization.CultureInfo.InvariantCulture),
+                          traceT1 = float.Parse((Environment.GetEnvironmentVariable("LB_TRACET") ?? "0,1e9").Split(',')[1], System.Globalization.CultureInfo.InvariantCulture);
     static readonly List<string> feetLines = new();
+    /// <summary>LB_SLIDESTRICT=1: a foot's landing step counts as a slide too (as it was first measured).</summary>
+    static readonly bool BothEnds = Environment.GetEnvironmentVariable("LB_SLIDESTRICT") != "1";
+    static readonly List<string> slideLog = Environment.GetEnvironmentVariable("LB_SLIDELOG") != null ? new() : null;
+    static float slideNow;
     static void FeetStep(Game g, float dt)
     {
         foreach (var f in g.Fighters)
@@ -135,6 +146,10 @@ public static class EngineLog
             float lowest = MathF.Min(lowL, lowR);
             if (!slide.TryGetValue(key, out var st)) slide[key] = st = new SlideStat();
             st.Secs += dt; st.Travel += U.Flat(f.Pos - ft.Pos).Length(); ft.Pos = f.Pos;
+            // (kept honest: a foot that is lifted does not slide - so how often a body that is not running has neither
+            // foot on the floor is counted too)
+            if (U.Flat(f.Vel + f.Knock).Length() < 2f * f.Scale) { st.Slow++; if (lowest - f.Pos.Y > 0.015f * f.Scale) { st.NoFoot++;
+                if (slideLog != null && slideLog.Count < 20000) slideLog.Add($"AIR {g.FightTime:0.000} {f.Name.Replace(' ', '_')} {(f.State == FState.Attack && f.Atk != null ? "Attack:" + f.Atk.Kind : f.State.ToString())} L={f.FootModeOf(0).Split(' ')[0]} R={f.FootModeOf(1).Split(' ')[0]} fw={(f.SteppedFootwork ? "fw" : "free")} low={(lowest - f.Pos.Y) * 100:0.0} at={f.AtkT:0.00} v={U.Flat(f.Vel + f.Knock).Length():0.0} g={f.Pose.Ground}"); } }
             for (int s = 0; s < 2; s++)
             {
                 var k = ft.F[s];
@@ -148,7 +163,8 @@ public static class EngineLog
                 var ankRel = ank - f.Pos;                       // against the body: shaking, not travelling
                 if (k.Has)
                 {
-                    if (lowY - lowest < 0.004f * f.Scale && lowY - f.Pos.Y < 0.005f * f.Scale)
+                    slideNow = -1;
+                    if (lowY - lowest < 0.004f * f.Scale && lowY - f.Pos.Y < 0.005f * f.Scale && (k.LowWas < 0.005f * f.Scale || !BothEnds))
                     {
                         float d = float.MaxValue;
                         for (int i = 0; i < 3; i++) if (now[i].Y - lowY < 0.015f * f.Scale) d = MathF.Min(d, U.Flat(now[i] - k.P[i]).Length());
@@ -158,10 +174,12 @@ public static class EngineLog
                             string mk = $"{(f.IsPlayer ? "Arjun " : "others")} {(f.State == FState.Attack ? (f.AtkPace <= 0 && Phys.On ? "Attack-stepping-in" : "Attack") + (Detail && f.Atk != null ? " " + f.Atk.Name : "") : f.State.ToString()),-18} {(f.SteppedFootwork ? "footwork" : "free    ")} foot {f.FootModeOf(s).Split(' ')[0],-7} {(d / dt > 2 ? "fast" : "slow")}{(Detail ? (U.Flat(f.Vel + f.Knock).Length() is var bv && bv < 0.5f ? " body<0.5" : bv < 2 ? " body<2" : " body>2") : "")}";
                             var sb0 = slideBy.GetValueOrDefault(mk); slideBy[mk] = (sb0.n + 1, sb0.slid + d);
                         }
+                        if (d / dt > 0.3f && slideLog != null && slideLog.Count < 20000) slideLog.Add($"{g.FightTime:0.000} {f.Name} {What(f)} {(f.Atk != null && f.State == FState.Attack ? f.Atk.Kind.ToString() : "-")} {(s == 0 ? 'L' : 'R')} {f.FootModeOf(s).Split(' ')[0]} {(f.SteppedFootwork ? "fw" : "free")} slide={d / dt:0.00} d={d * 1000:0.0}mm body={U.Flat(f.Vel + f.Knock).Length():0.0} dt={dt * 1000:0.0}");
+                        slideNow = d / dt;
                         if (d / dt > 0.3f) { st.Sliding++; st.Slid += d; if (d / dt > st.WorstSlide) { st.WorstSlide = d / dt; st.At = $"{f.Name} t={simT:0.0}{(Scope != "" ? " " + Scope : "")}"; } }
                     }
-                    if (feetTrace != null && (feetTrace.StartsWith("@") ? f.IsPlayer && Scope.Contains(feetTrace.Substring(1)) : Scope.Contains(feetTrace) && !f.IsPlayer) && f.State != FState.Spectate && feetLines.Count < 9000)
-                        feetLines.Add($"{simT:0.000} {Scope} {f.Name} {What(f)} v={U.Flat(f.Vel + f.Knock).Length():0.00} {(s == 0 ? 'L' : 'R')} low={low} y={(lowY - f.Pos.Y) * 100:0.0}cm other={(lowY - lowest) * 100:0.0} speed={U.Flat(now[low] - k.P[low]).Length() / dt:0.00} knee={kneeAng:0} mode={f.FootModeOf(s)} | {(f.SteppedFootwork ? "footwork" : "free")} {f.GaitMode} t={f.StateT:0.00} dir={(U.Flat(f.Vel + f.Knock).Length() > 0.1f ? U.Wrap(MathF.Atan2((f.Vel + f.Knock).X, (f.Vel + f.Knock).Z) - f.Facing) * 57.3f : 0):0} face={f.Facing * 57.3f:0}");
+                    if (feetTrace != null && (traceWho != null ? f.Name.Contains(traceWho) && g.FightTime >= traceT0 && g.FightTime <= traceT1 : feetTrace.StartsWith("@") ? f.IsPlayer && Scope.Contains(feetTrace.Substring(1)) : Scope.Contains(feetTrace) && !f.IsPlayer) && f.State != FState.Spectate && feetLines.Count < 9000)
+                        feetLines.Add($"{simT:0.000} {Scope} {f.Name} {What(f)} v={U.Flat(f.Vel + f.Knock).Length():0.00} {(s == 0 ? 'L' : 'R')} low={low} y={(lowY - f.Pos.Y) * 100:0.0}cm other={(lowY - lowest) * 100:0.0} kn={U.Flat(f.Knock).Length():0.0} mv={U.Flat(f.MoveVel).Length():0.0} slide={slideNow:0.00} speed={U.Flat(now[low] - k.P[low]).Length() / dt:0.00} knee={kneeAng:0} mode={f.FootModeOf(s)} | {(f.SteppedFootwork ? "footwork" : "free")} {f.GaitMode} t={f.StateT:0.00} dir={(U.Flat(f.Vel + f.Knock).Length() > 0.1f ? U.Wrap(MathF.Atan2((f.Vel + f.Knock).X, (f.Vel + f.Knock).Z) - f.Facing) * 57.3f : 0):0} face={f.Facing * 57.3f:0}");
                     float dK = kneeAng - k.Knee; var dT = thigh - k.Thigh; var dA = ankRel - k.Ank;
                     if (k.HasD)
                     {
@@ -170,12 +188,14 @@ public static class EngineLog
                         bool rk = dK * k.dKnee < 0 && MathF.Min(MathF.Abs(dK), MathF.Abs(k.dKnee)) > 2.5f;
                         bool rt = Vector3.Dot(dT, k.dThigh) < 0 && MathF.Min(dT.Length(), k.dThigh.Length()) > 0.035f;     // ~2 degrees
                         bool ra = Vector3.Dot(dA, k.dAnk) < 0 && MathF.Min(dA.Length(), k.dAnk.Length()) > 0.015f * f.Scale;
+                        if (slideLog != null && (rk && k.RK || rt && k.RT || ra && k.RA) && slideLog.Count < 20000)
+                            slideLog.Add($"SHAKE {g.FightTime:0.000} {f.Name.Replace(' ', '_')} {(f.State == FState.Attack && f.Atk != null ? "Attack:" + f.Atk.Kind : f.State.ToString())} {(s == 0 ? 'L' : 'R')} {f.FootModeOf(s).Split(' ')[0]} led={(f.LegGuarded(s) ? 1 : 0)} {(rk && k.RK ? "K" : "")}{(rt && k.RT ? "T" : "")}{(ra && k.RA ? "A" : "")} knee={dK:0.0}/{k.dKnee:0.0} thigh={dT.Length() * 57.3f:0.0} ank={dA.Length() * 100:0.0}cm dt={dt * 1000:0.0} v={U.Flat(f.Vel + f.Knock).Length():0.0}");
                         if (rk && k.RK) st.KneeFlick++; if (rt && k.RT) st.ThighFlick++; if (ra && k.RA) st.AnkFlick++;
                         k.RK = rk; k.RT = rt; k.RA = ra;
                     }
                     k.dKnee = dK; k.dThigh = dT; k.dAnk = dA; k.HasD = true;
                 }
-                Array.Copy(now, k.P, 3); k.Knee = kneeAng; k.Thigh = thigh; k.Ank = ankRel; k.Has = true;
+                Array.Copy(now, k.P, 3); k.Knee = kneeAng; k.Thigh = thigh; k.Ank = ankRel; k.Has = true; k.LowWas = lowY - f.Pos.Y;
             }
         }
     }
@@ -322,13 +342,28 @@ public static class EngineLog
     public static void Miss(Fighter attacker, Fighter t, AttackDef a, string why)
     {
         if (!On) return;
-        misses++;
-        if (hitLines.Count < 400) hitLines.Add($"ENGINE miss t={simT:0.00} {Scope} {attacker.Name} {a.Kind} -> {t.Name} ({What(t)}): {why}");
+        // (once for a blow, and only if it has not landed by the end of its window: in slow motion, or while the
+        // blow's clock waits for its limb, the last fiftieth of a second of the window is several steps - the first of
+        // them used to be reported as a miss though the blow landed in the next)
+        float began = attacker.Time - attacker.StateT;
+        if (pendingMiss.TryGetValue(attacker, out var was))
+        {
+            if (MathF.Abs(was.began - began) < 0.02f && was.t == t) return;
+            CommitMiss(was.line);
+        }
+        pendingMiss[attacker] = (began, t, $"ENGINE miss t={simT:0.00} {Scope} {attacker.Name} {a.Kind} -> {t.Name} ({What(t)}): {why}");
+    }
+    static readonly Dictionary<Fighter, (float began, Fighter t, string line)> pendingMiss = new();
+    static void CommitMiss(string line) { misses++; if (hitLines.Count < 400) hitLines.Add(line); }
+    static void Landed(Fighter attacker, Fighter t)
+    {
+        if (pendingMiss.TryGetValue(attacker, out var was) && was.t == t && MathF.Abs(was.began - (attacker.Time - attacker.StateT)) < 0.02f) pendingMiss.Remove(attacker);
     }
 
     public static void PreHit(Fighter attacker, Fighter t, AttackDef a)
     {
         if (!On) return;
+        Landed(attacker, t);
         float gap = float.NaN, table = 0; Vector3 lp = default;
         if (!a.UsesWeapon && Clips.Contact(a, out var st) && attacker.HasBones && t.HasBones)
         {
@@ -393,6 +428,7 @@ public static class EngineLog
         foreach (var (k, v) in legByScope) if (k != "") log.Add($"ENGINE   {k}: {v.inside} of {v.n} steps inside, deepest {MathF.Max(0, v.worst) * 100:0.0} cm");
         if (fallTimes.Count > 0) log.Add($"ENGINE falls: {fallTimes.Count}, balance lost to floor in {fallTimes.Average():0.00} s mean ({fallTimes.Min():0.00}-{fallTimes.Max():0.00}); people take about 0.7 s");
         if (feetTrace != null) File.WriteAllLines("/tmp/feettrace.txt", feetLines);
+        if (slideLog != null) File.WriteAllLines(Environment.GetEnvironmentVariable("LB_SLIDELOG"), slideLog);
         log.Add("ENGINE feet - state: seconds, % of foot-on-floor steps in which the foot is sliding (> 0.3 m/s), metres slid per second, fastest slide m/s; leg shake: knee / thigh / ankle shakes (there, back and there again on consecutive steps) per second");
         float secs = 0, slid = 0; int down = 0, sliding = 0, flicks = 0;
         foreach (var (k, st) in slide)
@@ -405,6 +441,13 @@ public static class EngineLog
         foreach (var (k, v) in slideBy.OrderByDescending(x => x.Value.slid).Take(Detail ? 40 : 16)) log.Add($"ENGINE   slid {v.slid:0.00} m in {v.n} steps: {k}");
         log.Add("ENGINE free gait calibration (per 0.5 m/s): stride " + string.Join(", ", Fighter.FreeStride.Select(x => x.ToString("0.00") + "f")) + " | swing " + string.Join(", ", Fighter.FreeAmp.Select(x => x.ToString("0.00") + "f")));
         log.Add($"ENGINE feet total: {100f * sliding / MathF.Max(1, down):0.0}% of foot-on-floor steps sliding, {slid / MathF.Max(0.01f, secs) * 100:0.0} cm slid per fighter-second; leg shake {flicks / MathF.Max(0.01f, secs):0.00} per fighter-second");
+        {
+            int slow = 0, nofoot = 0; foreach (var st in slide.Values) { slow += st.Slow; nofoot += st.NoFoot; }
+            log.Add($"ENGINE feet off the floor: at under 2 m/s neither foot was within 1.5 cm of the floor in {100f * nofoot / MathF.Max(1, slow):0.0}% of steps" + string.Join("", slide.Where(x => x.Value.Slow > 60 && x.Value.NoFoot * 50 > x.Value.Slow).OrderByDescending(x => x.Value.NoFoot).Take(6).Select(x => $"; {x.Key.Trim()} {100f * x.Value.NoFoot / x.Value.Slow:0}%")));
+        }
+        log.Add($"ENGINE limp bodies: {Fighter.RagCount}, bones stretched by at most {Fighter.RagWorstStretch * 100:0.0}% (in the step a blow landed); a joint drawn at most {Fighter.RagWorstOff * 100:0.0} cm from where the body has it ({Fighter.RagWorstJoint}); worst by joint, cm: {Fighter.RagOffs}");
+        foreach (var m in pendingMiss.Values) CommitMiss(m.line);
+        pendingMiss.Clear();
         log.Add($"ENGINE misses with the target still locked at the end of the blow's window: {misses}");
         log.AddRange(hitLines.Take(400));
     }

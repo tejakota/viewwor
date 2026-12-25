@@ -22,6 +22,7 @@ public abstract partial class Fighter
     /// what a body leans into - not how fast the body itself is turning (TurnRate), which can spin on the spot.</summary>
     public float PathTurn;
     float prevFacing; Vector3 prevVel; int stepIndex;
+    bool turnKnown; Vector3 turnPos;
     protected virtual float Accel => 11f;
     protected virtual float Decel => 15f;
     /// <summary>Guard up and footwork (true) or relaxed free movement (false).</summary>
@@ -94,6 +95,7 @@ public abstract partial class Fighter
     // ------------------------------------------------------------------ simulation
     public virtual void Tick(float dt)
     {
+        tickFrom = Pos;
         Time += dt; StateT += dt;
         if (State != FState.Attack) ContactDist = 0;
         Flash = MathF.Max(0, Flash - dt * 7);
@@ -108,7 +110,7 @@ public abstract partial class Fighter
             case FState.Stagger: MoveVel = Vector3.Zero; if (StateT > StunTime) SetState(FState.Idle); break;
             case FState.Fall:
                 MoveVel = Vector3.Zero;
-                if (StepFall(dt)) Land();
+                if (Phys.On && Phys.Ragdoll && fallKO ? RagStep(dt) : StepFall(dt)) Land();
                 break;
             case FState.Down:
                 MoveVel = Vector3.Zero;
@@ -127,7 +129,7 @@ public abstract partial class Fighter
                     RootMotion(rc1, StateT * Anim.RiseSpeed(FallSign), dt);
                     if (StateT > Anim.RiseTimeFor(FallSign))
                     {   // the capture ends turned a little from where it began: carry that turn into the facing
-                        Facing += rc1.EndYaw; SetState(FState.Idle); Invuln = 0.3f; Balance = BalanceMax;
+                        Facing += rc1.EndYaw; prevFacing += rc1.EndYaw; SetState(FState.Idle); Invuln = 0.3f; Balance = BalanceMax;
                     }
                 }
                 else
@@ -140,14 +142,24 @@ public abstract partial class Fighter
                 break;
             case FState.KO:
                 MoveVel = Vector3.Zero; KOTimer += dt;
+                if (Limp) RagStep(dt);
                 break;
             case FState.Grabbed: MoveVel = Vector3.Zero; Knock = Vector3.Zero; break;
         }
         Locomotion(dt);
         Physics(dt);
         Springs(dt);
-        UpdatePose(dt);
+        // The pose - feet, reach, bones - is solved when the body is where this step leaves it: after the other bodies,
+        // the crates and the walls have had their say (Game: PoseStep). Solved here, a body that was then pushed 3 cm
+        // took its planted feet 3 cm with it: every push was a slide.
+        if (Phys.On && Phys.PoseLast) { if (hasBones) ShiftBones(Pos - tickFrom); poseDt = dt; posePending = true; }
+        else UpdatePose(dt);
     }
+    Vector3 tickFrom; float poseDt; bool posePending;
+    /// <summary>The legs are a run's under another movement's upper body (see UpdatePose).</summary>
+    public bool LegsRun; float legsRunW, legsRunT = -9;
+    /// <summary>Solves this step's pose where the body has come to rest in it (see Tick).</summary>
+    public void PoseStep() { if (!posePending) return; posePending = false; UpdatePose(poseDt); LegsWithInertia(poseDt); }
 
     void Locomotion(float dt)
     {
@@ -155,7 +167,9 @@ public abstract partial class Fighter
         if (free)
         {
             var target = MoveVel; target.Y = 0;
-            target = Game.I.SteerOffFloorBodies(this, target);
+            if (Phys.On && Over == null) target = Game.I.TryStepOver(this, target);
+            target = OverVelocity(target, dt);
+            if (Over == null) target = Game.I.SteerOffFloorBodies(this, target);
             target = Game.I.BlockedByBodies(this, target);
             bool speeding = target.LengthSquared() > Vel.LengthSquared() && Vector3.Dot(target, Vel) >= 0;
             float a = (speeding ? Accel : Decel) * dt;
@@ -177,6 +191,12 @@ public abstract partial class Fighter
             if (State == FState.Hitstun && Knock.Length() > 0.6f * Scale) { float st0 = StunTime; SetState(FState.Stagger); StunTime = st0; }
         }
         else Vel = MoveVel;
+        if (Phys.On && Phys.TurnLimit && dt > 0 && turnKnown && (Pos - turnPos).LengthSquared() < 0.25f && State is not (FState.Grabbed or FState.Falling or FState.Entering))
+        {   // a body turns at a body's rate (see Phys.TurnMax)
+            float d = U.Wrap(Facing - prevFacing), max = Phys.TurnMax * dt;
+            if (MathF.Abs(d) > max) Facing = prevFacing + MathF.Sign(d) * max;
+        }
+        turnKnown = true; turnPos = Pos;
         if (dt > 0)
         {
             var dv = (Vel - prevVel) / dt;
@@ -501,6 +521,10 @@ public abstract partial class Fighter
         Pose target; bool snap = false;
         float speed = new Vector2(Vel.X + Knock.X * 0.4f, Vel.Z + Knock.Z * 0.4f).Length();
         WalkPhase = GaitPhase;
+        // (the run's flight phase belongs to the gait that sets it this step. Left standing from the last running
+        // step, it had every blow, dodge and hit that began at a run treated as airborne: no foot was planted at all,
+        // and both slid under the body for as long as the movement lasted.)
+        if (Phys.On) RunFlight = 0;
 
         if (!CustomPose(out target, out snap))
         {
@@ -512,7 +536,9 @@ public abstract partial class Fighter
                         // ease out of the stance; a counter grows out of the defence it follows (the uppercut drives up
                         // out of the duck, the cross comes off the back foot) over most of its wind-up
                         float from = this is Player pl && pl.IsCounter ? Atk.Startup * 0.6f : 0.08f;
-                        if (target.C != null && AtkT < from) target = Pose.Lerp(atkFrom, target, U.EaseInOut(AtkT / from));
+                        // (a blow that is not a capture eased from nothing: its first frame was its whole stance, feet
+                        // and all, wherever the legs had been in their stride)
+                        if ((target.C != null || Phys.On) && AtkT < from) target = Pose.Lerp(atkFrom, target, U.EaseInOut(AtkT / from));
                     }
                     break;
                 case FState.Block:
@@ -549,6 +575,26 @@ public abstract partial class Fighter
         }
         // the reaction to a hit fades on into whatever comes next (the cover is not dropped the instant the stun ends)
         if (State is FState.Idle or FState.Move && Time - reactT < 3) target = Reacting(target);
+        if (Phys.On && Phys.RunningBlows)
+        {   // A blow thrown at a run, a hit taken at one: the legs go on running under it. The blow's own legs stand
+            // on the spot - with the body going 3 m/s they were left behind, stretched, let go and set again several
+            // times a second, and the hips sank to reach them.
+            bool kick = State == FState.Attack && Atk != null && Clips.Contact(Atk, out var cst) && cst.Limb is Limb.LFoot or Limb.RFoot;
+            var gv = U.Flat(GaitVel); float fv = Vector3.Dot(gv, Fwd);
+            bool want = State is FState.Attack or FState.Hitstun && !kick && Pos.Y <= 0.01f
+                        && fv > (legsRunW > 0.5f ? 1.4f : GuardRunFrom) * Scale && fv > 0.8f * gv.Length();
+            legsRunW = Time - legsRunT > 0.3f ? (want ? 1 : 0) : legsRunW + Math.Clamp((want ? 1 : 0) - legsRunW, -dt / 0.15f, dt / 0.15f);
+            legsRunT = Time;
+            LegsRun = legsRunW > 0.5f;
+            if (legsRunW > 0.01f && State is FState.Attack or FState.Hitstun)
+            {
+                bool gf = GuardFootwork;
+                var run = Gait.RunUnder(this, target);
+                target = legsRunW >= 0.99f ? run : Pose.Lerp(target, run, U.EaseInOut(legsRunW));
+                if (LegsRun) GuardFootwork = false; else { GuardFootwork = gf; RunFlight = 0; }
+            }
+            else LegsRun = false;
+        }
         if (State != FState.Down && State != FState.KO && State != FState.Fall) Modify(ref target);
         target.Upright = State is FState.Fall or FState.Down or FState.KO or FState.GetUp or FState.Falling or FState.Grabbed ? 0 : 1;
 
@@ -584,6 +630,8 @@ public abstract partial class Fighter
             outPrev = hasOut ? outPose : o; outPose = o; hasOut = true;
         }
         Pose = outPose;
+        if (Limp && State is FState.Fall or FState.KO) { Pose = RagPose(); Pose.Bob += Rig.GroundOffset(Pose, Look); Pose.Ground = 2; RefreshBones(); RagAudit(); return; }
+        Limp = false;
         if (Rig.HingeTrace != null && Rig.HingeTrace.Count < 3000)
             foreach (var (nm, tv, ov) in new[] { ("LElb", target.LElb, outPose.LElb), ("RElb", target.RElb, outPose.RElb), ("LKnee", target.LKnee, outPose.LKnee), ("RKnee", target.RKnee, outPose.RKnee) })
                 if (tv < -3 || ov < -3) Rig.HingeTrace.Add($"{Name} {State} {(State == FState.Attack && Atk != null ? Atk.Kind.ToString() : "")} {nm}: target {tv:0} out {ov:0} t={Sfx.Clock:0.00} clip={(target.C != null)}");
@@ -755,13 +803,17 @@ public abstract partial class Fighter
                     Rig.BodyShapes(f.Bones, f.Scale, Rig.Obstacles, false);
         // a man still coming in through a doorway is inside the wall's box on purpose
         var boxes = Rig.Boxes; if (State == FState.Entering) Rig.Boxes = Rig.PropBoxes; else if (IgnoreBounds) Rig.Boxes = noBoxes;
-        legFilter.Now = Time; Rig.DrawFilter = legFilter;
+        // (with the step's own limb and foot solving, the picture is the step's pose exactly - nothing is solved or
+        // smoothed again while drawing)
+        Rig.Solved = Phys.On && Phys.LimbGuard && Phys.DrawSolved;
+        if (Rig.Solved) Rig.DrawFilter = null; else { legFilter.Now = Time; Rig.DrawFilter = legFilter; }
         if (KitChar.For(Look) is { } kc)
         {   // his face follows what he is doing (eased; the shadow pass and the main pass share one update)
             if (Time != faceT) { KitFace.Update(this, kc.Model, faceCur, faceW, Math.Clamp(Time - faceT, 0f, 0.1f)); faceT = Time; }
             KitChar.Face = faceW;
         }
         Rig.Draw(Pos, Facing, Pose, Look, Scale, Flash * 0.5f, held);
+        Rig.Solved = false;
         KitChar.Face = null;
         Rig.Boxes = boxes;
         DrawnPose = Rig.LastPose;
@@ -815,6 +867,14 @@ public abstract partial class Fighter
     readonly float[] limbWarm = new float[14], limbGive = new float[14];
     static readonly float[] giveA = new float[14], giveB = new float[14];
     public void SolveLimbs()
+    {
+        if (!(Phys.On && Phys.LimbGuard)) { SolveLimbsBySearch(); return; }
+        if (IgnoreBounds && State != FState.Entering) return;
+        var bx = Rig.Boxes; if (State == FState.Entering) Rig.Boxes = Rig.PropBoxes;
+        GuardLimbs();
+        Rig.Boxes = bx;
+    }
+    void SolveLimbsBySearch()
     {
         if (IgnoreBounds && State != FState.Entering) return;
         float go = Rig.GroundOffset(Pose, Look);

@@ -51,6 +51,10 @@ public abstract partial class Fighter
         public bool CanPlant = true;
         /// <summary>This standing foot is as far from the hip as the leg reaches (the other foot must come down at once).</summary>
         public bool AtReach, Dragged;
+        /// <summary>The sole's three points as last drawn (world), for the rule that a foot on the floor does not travel.</summary>
+        public readonly Vector3[] SoleW = new Vector3[3]; public bool HasSole; public bool MustStep, IsOver;
+        /// <summary>How far the heel of this standing foot is raised (radians about the ball or toes), and what it was when the foot left the floor.</summary>
+        public float Heel, Heel0;
     }
     readonly Plant[] plants = { new(), new() };
     float hipDrop, hipDropWant;
@@ -84,6 +88,25 @@ public abstract partial class Fighter
     public bool GuardFootwork = true;
 
     Vector3 feetPos; float feetPosT = -9;
+    readonly Vector3[,] drawnSole = new Vector3[2, 3]; readonly float[] drawnYaw = new float[2]; float drawnT = -9;
+    /// <summary>Height of the lowest point of this foot's sole over the floor, as last drawn.</summary>
+    float SoleHeight(int s) => Time - drawnT > 0.1f ? 0 : MathF.Min(drawnSole[s, 0].Y, MathF.Min(drawnSole[s, 1].Y, drawnSole[s, 2].Y)) - Pos.Y;
+    /// <summary>The feet as this step leaves them drawn, after every solver has had them: what the next step's
+    /// footwork starts from (a foot is set down, held or let go from where it is - not from where the footwork alone
+    /// last had it).</summary>
+    public void RecordFeet()
+    {
+        if (!hasBones) return;
+        for (int s = 0; s < 2; s++)
+        {
+            var m = Bones[s == 0 ? Skin.LFoot : Skin.RFoot];
+            for (int i = 0; i < 3; i++) drawnSole[s, i] = Vector3.Transform(SolePts[i], m);
+            var f = Vector3.TransformNormal(Vector3.UnitZ, m); drawnYaw[s] = MathF.Atan2(f.X, f.Z);
+        }
+        drawnT = Time;
+        RecordInertia(poseDt);
+        RagRecord();
+    }
     /// <summary>The foot goes from where it was last drawn to where the animation has it, over t seconds.</summary>
     static void BeginRelease(Plant pl, float t)
     {
@@ -108,7 +131,7 @@ public abstract partial class Fighter
     /// </summary>
     void PlaceBody(float dt)
     {
-        placedRun = Pose.Ground == 1 && RunFlight > 0.5f && State is FState.Move or FState.Idle;
+        placedRun = Pose.Ground == 1 && RunFlight > 0.5f && (LegsRun || State is FState.Move or FState.Idle);
         bodyPlaced = FootPlanting && (Pose.Ground == 0 || placedRun) && Pose.Upright > 0.5f && Pos.Y <= 0.01f && MathF.Abs(Pose.LeanF) < 45
                      && State is not (FState.Fall or FState.Down or FState.GetUp or FState.KO or FState.Falling or FState.Grabbed);
         if (!bodyPlaced) { hipDrop = hipDropWant = hipVel = 0; heldOffT = -9; return; }
@@ -165,7 +188,7 @@ public abstract partial class Fighter
         bool runStride = Phys.On && placedRun;
         bool ok = Phys.On ? bodyPlaced : FootPlanting && Pose.Ground == 0 && Pose.Upright > 0.5f && Pos.Y <= 0.01f && MathF.Abs(Pose.LeanF) < 45
                   && State is not (FState.Fall or FState.Down or FState.GetUp or FState.KO or FState.Falling or FState.Grabbed);
-        if (!ok) { foreach (var pl in plants) { pl.Mode = FootMode.Free; pl.W = 0; pl.HasShown = false; } hipDrop = 0; hipVel = 0; return; }
+        if (!ok) { foreach (var pl in plants) { pl.Mode = FootMode.Free; pl.W = 0; pl.HasShown = false; pl.HasSole = false; pl.MustStep = false; } hipDrop = 0; hipVel = 0; return; }
         // a captured blow brings its own footwork (the step-in, the pivot on the ball of the foot): the feet follow
         // it rather than being pinned and re-stepped against it, which shook the legs through every punch and kick
         bool capturedBlow = State == FState.Attack && Atk != null && Clips.Moves.ContainsKey(Atk.Kind) && Pose.C != null;
@@ -175,7 +198,8 @@ public abstract partial class Fighter
         // (that shook the legs) - except while the blow waits, cocked, for the body to step into range.
         bool blow = capturedBlow, blowSteps = blow && (AtkPace <= 0 || new Vector2(Vel.X, Vel.Z).Length() > 0.5f * Scale);
         if (Phys.On) capturedBlow = false;
-        bool freeGait = Phys.On && !SteppedFootwork && !blow && State is FState.Move or FState.Idle or FState.Watch or FState.Spectate or FState.Taunt or FState.Victory;
+        if (Phys.On && LegsRun) { blow = false; blowSteps = false; }      // the legs are a run's: the run's rules
+        bool freeGait = Phys.On && !OverClose && !SteppedFootwork && !blow && (LegsRun || State is FState.Move or FState.Idle or FState.Watch or FState.Spectate or FState.Taunt or FState.Victory);
 
         // the animated pose, placed on the floor as it will be drawn (body space: feet's floor at y = 0, unit scale)
         // The hips come down to let the legs reach where the feet stand: a long stride, feet left apart by a turn or
@@ -225,6 +249,14 @@ public abstract partial class Fighter
         for (int s = 0; s < 2; s++)
         {
             var pl = plants[s]; var other = plants[1 - s]; float farOther = farOf[1 - s];
+            if (pl.Mode != FootMode.Planted) pl.Heel = 0;
+            if (pl.Mode != FootMode.Swing) pl.IsOver = false;
+            if (Phys.On && Phys.NoSlip)
+            {
+                pl.HasSole = feetPosOk && Time - drawnT < 0.05f + dt && U.FlatDist(drawnSole[s, 1], Pos) < 2.5f * Scale;
+                if (pl.HasSole) for (int i = 0; i < 3; i++) pl.SoleW[i] = drawnSole[s, i];
+                if (pl.HasSole && pl.HasBall && LegLag(s) != Vector3.Zero) pl.BallW = pl.SoleW[1];
+            }
             int fb = s == 0 ? Skin.LFoot : Skin.RFoot, tb = s == 0 ? Skin.LThigh : Skin.RThigh;
             var mF = ikBones[fb];
             var qF = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(mF));
@@ -260,6 +292,7 @@ public abstract partial class Fighter
                 }
                 fkV = Vector3.Zero;
             }
+            var prevFk = pl.PrevFk; bool hadPrev = pl.HasPrev;
             pl.PrevFk = fkNow; pl.HasPrev = true; pl.PrevYaw = fkYaw;
             // calibrate free walking / running: an animated foot standing on the floor should not move
             if (Calibrate && !SteppedFootwork && State == FState.Move && h < 0.01f && speed > 0.3f && fkV.Y < 0.1f && pl.Mode == FootMode.Planted)
@@ -284,8 +317,10 @@ public abstract partial class Fighter
             if (running) settles = false;
 
             // (the leg that delivers a kick goes with the capture from the start, as it always did)
-            bool kicking = blow && Phys.On && Clips.Contact(Atk, out var kst) && (kst.Limb == Limb.LFoot && s == 0 || kst.Limb == Limb.RFoot && s == 1);
+            bool kicking = blow && Phys.On && Clips.Contact(Atk, out var kst) && (kst.Limb == Limb.LFoot && s == 0 || kst.Limb == Limb.RFoot && s == 1)
+                           || Phys.On && (ReachLegs & (1 << s)) != 0;   // ...and until the reach has let go of it
             if (capturedBlow || kicking) { if (pl.Mode != FootMode.Free) { pl.Mode = FootMode.Free; Lifts++; } }
+            else if (Phys.On && StepOverFoot(s, pl, other, qF, HomeW(1), fkYaw, pl.HasSole ? pl.SoleW[1] : fkNow)) { pl.UpWas = pl.Up; if (pl.Mode == FootMode.Planted) pl.Up = MathF.Max(0, pl.Up - dt); }
             else
             switch (pl.Mode)
             {
@@ -296,7 +331,28 @@ public abstract partial class Fighter
                     if ((!Phys.On || pl.W <= 0.001f) && (freeGait && speed > 0.15f ? pl.CanPlant && h < (running ? 0.05f : 0.02f) && fkV.Y < 0.3f && fkWorld < 1.3f * speed + 0.5f : h < 0.015f || settles))
                     {   // the animated foot touches down: plant it where it is shown now (no jump while easing back)
                         var fkP = HomeW(low);
-                        var at = pl.HasShown && pl.W > 0.01f ? Vector3.Lerp(fkP, pl.Shown, pl.W) : fkP; at.Y = Pos.Y;
+                        var at = pl.HasShown && pl.W > 0.01f ? Vector3.Lerp(fkP, pl.Shown, pl.W) : fkP;
+                        // (a foot that is being held off another man's leg is set down where it is, not inside him)
+                        if (Phys.On && Phys.LimbGuard) at += LegHeldOff(s);
+                        if (Phys.On) at += LegLag(s);      // (...and one still on its way, where it has got to)
+                        at.Y = Pos.Y;
+                        if (Phys.On && Phys.NoSlip && pl.HasSole)
+                        {   // The foot is put down where it is. If it is not there - a kick's leg still coming down as the
+                            // next movement begins, a foot that some other part of the step has elsewhere - it goes
+                            // there first, through the air (it used to be on the floor at its new place in one step).
+                            // (against where the movement itself had this foot a step ago - a stride's foot coming in is
+                            // where the stride has it, and is simply set down)
+                            var was = pl.SoleW[low]; float upWas = (was.Y - Pos.Y) / Scale;
+                            var gone = pl.SoleW[1] - prevFk; float offWas = U.Flat(gone).Length();
+                            if (hadPrev && !jumped && (offWas > 0.04f * Scale || gone.Y > 0.05f * Scale))
+                            {
+                                offWas = U.FlatDist(was, at);
+                                pl.Pivot = low; pl.Shown = was; pl.Shown.Y = Pos.Y; pl.ShownY = MathF.Max(0, upWas); pl.ShownYaw = drawnYaw[s]; pl.HasShown = true;
+                                for (int i = 0; i < 3; i++) pl.ShownPt[i] = MathF.Max(0, (pl.SoleW[i].Y - Pos.Y) / Scale);
+                                BeginRelease(pl, Math.Clamp(MathF.Max(offWas, upWas * Scale) / (9f * Scale), 0.06f, 0.22f));
+                                break;
+                            }
+                        }
                         // (a running stride's foot comes in ahead of the body, a few cm up, at the end of a straight
                         // leg: put on the floor there it is further than the leg reaches - it was planted, let go and
                         // planted again in three steps, shaking the leg at every stride. It is planted when the leg
@@ -309,7 +365,10 @@ public abstract partial class Fighter
                         // (the height the point it now stands on was drawn at - not the one it turned on before: a
                         // running foot comes down heel first with the toes up, and taking the ball's height for
                         // the heel's lifted the foot 5 cm for one step at every touchdown - the knee jerk of a run)
-                        pl.Up = Phys.On ? (pl.HasShown ? MathF.Max(0, pl.ShownPt[low]) : MathF.Max(0, h)) : 0;
+                        // (...and no higher than the movement has it now: a foot that was coming down goes on coming down in
+                        // the step it is caught - held for that step at the height it had, the leg was 1-2 cm short and the
+                        // knee jerked 15 degrees at every touchdown of a run)
+                        pl.Up = Phys.On ? (Phys.NoSlip && pl.HasSole ? MathF.Max(0, MathF.Min((pl.SoleW[low].Y - Pos.Y) / Scale, h)) : pl.HasShown ? MathF.Max(0, pl.ShownPt[low]) : MathF.Max(0, h)) : 0;
                         pl.UpWas = pl.Up;
                     }
                     break;
@@ -317,7 +376,13 @@ public abstract partial class Fighter
                 {
                     pl.UpWas = pl.Up;
                     pl.Up = MathF.Max(0, MathF.Min(pl.Up - 1.0f * dt, h));
-                    if (h > pl.H0 + (running ? 0.015f : 0.035f) && fkV.Y > 0.05f) { pl.Mode = FootMode.Free; Lifts++; break; }
+                    // (the stride has lifted its foot: let it go. Measured from the floor, not from the height it was caught
+                    // at - a running foot is caught 4-5 cm up, and was then held until the stride's foot was 6 cm up and
+                    // half a metre ahead)
+                    if (h > (Phys.On && freeGait ? MathF.Min(pl.H0, 0.01f) : pl.H0) + (running ? 0.015f : 0.035f) && fkV.Y > 0.05f
+                        // (...not while the other foot is still up: the lift waits until that one is down)
+                        && !(Phys.On && Phys.OneFootDown && !freeGait && speed < 2.5f * Scale && (other.Mode == FootMode.Swing || other.Mode == FootMode.Free && SoleHeight(1 - s) > 0.012f * Scale)))
+                    { pl.Mode = FootMode.Free; Lifts++; break; }
                     var home = HomeW(pl.Pivot);
                     float far = U.FlatDist(home, pl.Anchor);
                     if (freeGait && speed > 0.15f)
@@ -371,7 +436,11 @@ public abstract partial class Fighter
                     if (Phys.On && blow)
                     {   // through a blow: stand, pivot on the ball of the foot with the hips; step only while stepping in
                         pl.Yaw = fkYaw;
-                        if (!blowSteps) { if (stretch && far > 0.3f * Scale) { pl.Mode = FootMode.Free; Lifts++; break; } need = false; }
+                        // (...or when the body has gone on so far that the leg cannot hold the foot: then it steps, to
+                        // where the body is going. It used to be let go to follow the capture - sliding under the body
+                        // until it was set down again - while the hips sank as much as 22 cm to keep hold of it: blows
+                        // thrown on the move came in a hand's breadth low.)
+                        if (!blowSteps) need = stretch && far > 0.2f * Scale;
                     }
                     if (standing && Time - lastStepT < 0.6f && !stretch && far < thr * 1.6f && !onBody) need = false;   // not one step on another's heels
                     // one foot at a time (unless the body is falling off it); moving, the leading foot first
@@ -379,7 +448,18 @@ public abstract partial class Fighter
                     // standstill the foot on the side of travel goes first)
                     bool fresh = Time - lastStepT > 0.45f;
                     bool mayGo = other.Mode != FootMode.Swing && (fresh ? (lead < 0 || lead == s || leadFar < thr) : lastStepFoot != s || farOther < thr * 0.7f);
-                    if (need && (Phys.On ? (other.Mode != FootMode.Swing || (stretch && State == FState.Stagger && speed > 2.2f * Scale) || (pl.Dragged || pl.AtReach && stretch) && other.U > other.T * 0.55f) && (mayGo || stretch || far > thr * 1.3f || onBody) : mayGo || stretch || far > thr * 2.5f))
+                    // (a foot its leg can no longer hold goes at once, whatever the other foot is doing: both in the air for
+                    // a moment is a hop; the other way it was dragged)
+                    bool mustGo = Phys.On && Phys.NoSlip && pl.MustStep;
+                    pl.MustStep = false;
+                    // (walking or running freely the cycle does the stepping: the foot is let go to it)
+                    if (mustGo && freeGait && speed > 0.15f) { pl.Mode = FootMode.Free; Lifts++; break; }
+                    if (mustGo) need = true;
+                    // (one foot carries him: this one does not leave the floor while the other is off it - stepping, on
+                    // its way down, or kicking - unless its leg can no longer hold it, heel up and all)
+                    bool otherUp = other.Mode == FootMode.Swing || Phys.OneFootDown && other.Mode == FootMode.Free && SoleHeight(1 - s) > 0.012f * Scale;
+                    if (Phys.On && Phys.OneFootDown && otherUp && !mustGo && speed < 2.5f * Scale) need = false;
+                    if (need && (Phys.On ? (mustGo || !otherUp || (stretch && State == FState.Stagger && speed > 2.2f * Scale) || (pl.Dragged || pl.AtReach && stretch) && other.U > other.T * 0.55f) && (mayGo || stretch || mustGo || far > thr * 1.3f || onBody) : mayGo || stretch || far > thr * 2.5f))
                     {
                         pl.Mode = FootMode.Swing; pl.S0 = pl.Anchor + (HomeW(1) - HomeW(pl.Pivot)); pl.Pivot = 1; pl.Y0 = pl.Yaw; pl.U = 0; pl.Up0 = 0; pl.HasLand = false;
                         // (from the ball of the foot as it is drawn, not as the animation would have the foot lie: the
@@ -389,8 +469,13 @@ public abstract partial class Fighter
                         // standing leg at full stretch, its foot dragged for a tenth of a second before its turn came)
                         pl.T = Phys.On ? Math.Clamp(0.27f - 0.055f * speed, 0.13f, 0.27f) : Math.Clamp(0.28f - 0.035f * speed, 0.16f, 0.28f);
                         pl.Arc = MathF.Min(0.09f, 0.035f + 0.012f * speed) * Scale;
+                        if (Phys.On && Phys.StepOver)
+                        {   // (over what lies in its way - an arm, a leg of a man on the floor)
+                            float over = Game.I.FloorTopBetween(this, pl.S0, SwingTarget(pl, HomeW(1), vel));
+                            if (over > 0 && over < 0.45f * Scale) { pl.Arc = over + 0.05f * Scale; pl.IsOver = true; pl.T = MathF.Max(pl.T, 0.24f); }
+                        }
                         lastStepFoot = s; lastStepT = Time;
-                        if (PlantLog != null && Name == PlantLog) PlantTrace.Add($"{Sfx.Clock:0.000} STEP {(s == 0 ? 'L' : 'R')} far={far:0.000} thr={thr:0.000} turn={turn:0.00} stretch={stretch} tidy={tidy} speed={speed:0.00} knock={Knock.Length():0.00} vel={Vel.Length():0.00}");
+                        if (PlantLog != null && Name == PlantLog) PlantTrace.Add($"{EngineLog.SimT:0.000} STEP {(s == 0 ? 'L' : 'R')} far={far:0.000} thr={thr:0.000} turn={turn:0.00} stretch={stretch} tidy={tidy} speed={speed:0.00} knock={Knock.Length():0.00} vel={Vel.Length():0.00}");
                         Steps++; if (stretch) StepsStretch++; else if (turn > 0.6f) StepsTurn++; else if (tidy) StepsTidy++;
                         pl.StepForStretch = stretch;
                     }
@@ -404,10 +489,10 @@ public abstract partial class Fighter
                     float du = Phys.On && other.Mode == FootMode.Planted && other.AtReach ? dt * 1.6f : dt;
                     bool lastFrame = Phys.On && pl.U < pl.T && pl.U + du >= pl.T;
                     pl.U = lastFrame ? pl.T : pl.U + du;
-                    if (h > 0.08f && fkV.Y > 0.05f && !SteppedFootwork) { pl.Mode = FootMode.Free; break; }
+                    if (h > 0.08f && fkV.Y > 0.05f && !SteppedFootwork && !pl.IsOver) { pl.Mode = FootMode.Free; break; }
                     if (pl.U >= pl.T && !lastFrame)
                     {
-                        pl.Anchor = Phys.On && pl.HasLand ? pl.Land : SwingTarget(pl, HomeW(pl.Pivot), vel); pl.Anchor.Y = Pos.Y;
+                        pl.Anchor = Phys.On && pl.HasLand ? pl.Land : SwingTarget(pl, HomeW(pl.Pivot), vel); if (Phys.On) pl.Anchor += LegLag(s); pl.Anchor.Y = Pos.Y;
                         if (!(Phys.On && pl.HasLand)) pl.Anchor = Game.I.OffFloorBodies(this, pl.Anchor);
                         pl.Yaw = Phys.On && pl.HasLand ? pl.ShownYaw : fkYaw; pl.Mode = FootMode.Planted; pl.OffT = 0; pl.H0 = h; pl.Up = 0; Plants++;
                         if (pl.StepForStretch && speed < 0.15f) { pl.StretchSettled = true; pl.StretchFk = (mF.Translation - H).Length(); }
@@ -417,7 +502,10 @@ public abstract partial class Fighter
             }
             // (with the limits on a foot is planted where it is shown, so it is held there from that step on: eased in
             // over 4 steps it went on moving with the animation, on the floor, for those steps)
-            if (Phys.On && pl.Mode == FootMode.Free && modeBefore != FootMode.Free) BeginRelease(pl, running ? 0.05f : 0.10f);
+            // (...over the time a foot needs to get there: a foot let go a metre behind where its stride now is used to
+            // cover that in three steps, at 20 m/s)
+            if (Phys.On && pl.Mode == FootMode.Free && modeBefore != FootMode.Free)
+                BeginRelease(pl, Math.Clamp((pl.HasShown ? U.FlatDist(pl.Shown, fkNow) : 0) / (9f * Scale), running ? 0.05f : 0.10f, 0.22f));
             pl.W = pl.Mode == FootMode.Free ? MathF.Max(0, pl.W - dt / (Phys.On ? pl.RT : running ? 0.04f : 0.10f)) : Phys.On ? 1 : MathF.Min(1, pl.W + dt / (running ? 0.03f : 0.07f));
             // (lifted clear, or seen swinging over the ground: it may be planted again when it comes down. A slow walk's
             // swing never lifts the sole 3 cm - there the foot was let go once and never planted again: the standing
@@ -425,10 +513,53 @@ public abstract partial class Fighter
             if (h > 0.03f || !freeGait || speed < 0.15f || pl.Mode == FootMode.Free && fkWorld > 1.3f * speed + 0.5f) pl.CanPlant = true;
             // (a foot the animation has is left to it - unless the hips have come down: then its leg keeps it at the
             // height the animation meant, not that much lower, in the floor)
+            // No foot travels over the floor while it is on it. A foot the movement leaves on the floor and carries along
+            // (a stance the cycle did not catch, a blow's capture travelling with the body, a body turned or pushed over
+            // a foot that was never set down) is held where it stood if its leg can hold it there - it is standing on
+            // it - and lifted clear if not: a foot that travels is in the air.
+            bool slipLift = false;
+            // (a foot that was in the air a step ago is landing: it is left to land)
+            bool wasDown = pl.HasSole && MathF.Min(pl.SoleW[0].Y, MathF.Min(pl.SoleW[1].Y, pl.SoleW[2].Y)) - Pos.Y < 0.0065f * Scale;
+            if (Phys.On && Phys.NoSlip && pl.Mode == FootMode.Free && pl.W <= 0.001f && !kicking && wasDown && feetPosOk && dt > 0 && h < 0.0065f)
+            {
+                float dmin = float.MaxValue; int kmin = -1;
+                for (int i = 0; i < 3; i++)
+                {
+                    var pi = Vector3.Transform(SolePts[i], mF);
+                    if (pi.Y - lowY > 0.015f) continue;
+                    float d = U.Flat(Vector3.Transform(pi, toWorld) - pl.SoleW[i]).Length();
+                    if (d < dmin) { dmin = d; kmin = i; }
+                }
+                if (kmin >= 0 && dmin > 0.25f * dt)
+                {
+                    var at = pl.SoleW[kmin]; at.Y = Pos.Y;
+                    var need = Vector3.Transform(at, toBody) - Vector3.Transform(SolePts[kmin], qF) - H;
+                    // (not a foot the walking or running cycle has just let go: that one is leaving the floor)
+                    bool canHold = fkV.Y < 0.08f && need.Length() < (Rig.Thigh + Rig.Shin) * 0.985f && Game.I.FloorBodyDepth(this, at) <= 0.02f
+                                   // (...nor one that is still coming in or swinging through low: the cycle sets its own feet
+                                   // down - only a foot it has left standing, drifting, is caught here)
+                                   && !(freeGait && speed > 0.15f && (!pl.CanPlant || fkWorld >= 0.35f * speed + 0.3f));
+                    if (canHold)
+                    {
+                        pl.Anchor = at; pl.Pivot = kmin; pl.Yaw = fkYaw; pl.Mode = FootMode.Planted; pl.W = 1; pl.OffT = 0; pl.H0 = h; Plants++;
+                        pl.Up = MathF.Max(0, (pl.SoleW[kmin].Y - Pos.Y) / Scale); pl.UpWas = pl.Up; pl.PlantedFor = 0; pl.StretchSettled = false;
+                    }
+                    else slipLift = true;
+                }
+            }
             bool bare = pl.W <= 0.001f;
             bool swinging = freeGait && pl.Mode == FootMode.Free && speed > 0.15f && fkWorld > 1f;
             // (the leg that delivers a kick belongs to the blow's reach, solved on this same body: nothing is added here)
-            if (bare) { pl.HasShown = false; pl.HasQ = false; if (kicking || hipDrop <= 0.001f && !(swinging && h < 0.014f)) { pl.BallW = fkNow; pl.HasBall = true; continue; } }
+            if (bare)
+            {
+                pl.HasShown = false; pl.HasQ = false;
+                if (kicking || hipDrop <= 0.001f && !(swinging && h < 0.014f) && !slipLift)
+                {
+                    pl.BallW = fkNow; pl.HasBall = true;
+                    for (int i = 0; i < 3; i++) pl.SoleW[i] = Vector3.Transform(Vector3.Transform(SolePts[i], mF), toWorld);
+                    continue;
+                }
+            }
 
             // where the foot is shown: planted at its anchor, or on its way through the air
             Vector3 pivotW; float yaw;
@@ -443,7 +574,7 @@ public abstract partial class Fighter
                     if (!pl.HasLand && e >= 0.999f) { pl.Land = Game.I.OffFloorBodies(this, tgt); pl.Land.Y = Pos.Y; pl.HasLand = true; }
                     if (pl.HasLand) tgt = pl.Land;
                 }
-                pivotW = Vector3.Lerp(pl.S0, tgt, e); pivotW.Y = Pos.Y + pl.Arc * MathF.Sin(MathF.PI * u) + pl.Up0 * (1 - Smooth01(u / 0.4f)) * Scale;
+                pivotW = Vector3.Lerp(pl.S0, tgt, e); pivotW.Y = Pos.Y + pl.Arc * (pl.IsOver ? OverArc(u) : MathF.Sin(MathF.PI * u)) + pl.Up0 * (1 - Smooth01(u / 0.4f)) * Scale;
                 yaw = pl.Y0 + U.Wrap(fkYaw - pl.Y0) * e;
             }
             else if (pl.Mode == FootMode.Planted)
@@ -453,7 +584,7 @@ public abstract partial class Fighter
                     // (it used to be left hanging in the air at the end of a straight leg, the body sinking onto the
                     // other, stepping foot)
                     var a0 = Vector3.Transform(pl.Anchor, toBody); var off0 = Vector3.Transform(SolePts[pl.Pivot], Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, U.Wrap(pl.Yaw - fkYaw)) * qF));
-                    float L0 = (Rig.Thigh + Rig.Shin) * 0.997f;
+                    float L0 = (Rig.Thigh + Rig.Shin) * Phys.StandReach;
                     // A foot put down where it was shown - a centimetre or two up, at the end of a straight leg, as a
                     // walk's heel comes in - finishes coming down only as fast as its leg can follow: the hips come
                     // down for it (below). It used to be put on the floor regardless, the leg came out too short, and
@@ -470,13 +601,48 @@ public abstract partial class Fighter
                     }
                     var d0 = a0 - off0 - H; d0.Y += pl.Up;
                     pl.Dragged = false;
+                    {   // The heel comes off the floor before the foot does. A standing leg at full stretch - the body gone on
+                        // over it, the other foot still in the air - rolls its foot up onto the ball and the toes, which
+                        // brings the ankle a hand's breadth nearer the hip. Without it the foot was dragged over the floor,
+                        // or the man hopped off it, at every start from a guard.
+                        float heel = 0;
+                        if (Phys.NoSlip && !(freeGait && speed > 0.15f) && d0.LengthSquared() > L0 * L0 && d0.Length() > (mF.Translation - H).Length() + 0.015f)
+                        {
+                            var qSt = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, U.Wrap(pl.Yaw - fkYaw)) * qF);
+                            if (pl.Pivot == 0)
+                            {   // (from the heel onto the ball: flat on the floor, the ball is where it is)
+                                var shift = Vector3.Transform(SolePts[1] - SolePts[0], qSt); shift.Y = 0;
+                                a0 += shift; pl.Pivot = 1; pl.Anchor = Vector3.Transform(a0, toWorld); pl.Anchor.Y = Pos.Y;
+                            }
+                            var side = Vector3.Transform(Vector3.UnitX, qSt);
+                            float Dist(float th)
+                            {
+                                var dd = a0 - Vector3.Transform(SolePts[pl.Pivot], Quaternion.Normalize(Quaternion.CreateFromAxisAngle(side, th) * qSt)) - H; dd.Y += pl.Up;
+                                return dd.Length();
+                            }
+                            float lo = 0, hi = 0.9f;
+                            if (Dist(hi) <= L0) { for (int it = 0; it < 8; it++) { float mid = (lo + hi) * 0.5f; if (Dist(mid) <= L0) hi = mid; else lo = mid; } }
+                            heel = hi;
+                        }
+                        // (it comes up as the leg needs it, and goes down again at a foot's pace)
+                        pl.Heel = heel > pl.Heel ? heel : MathF.Max(heel, pl.Heel - 5f * dt);
+                        if (pl.Heel > 0.001f)
+                        {
+                            var qSt = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, U.Wrap(pl.Yaw - fkYaw)) * qF);
+                            off0 = Vector3.Transform(SolePts[pl.Pivot], Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitX, qSt), pl.Heel) * qSt));
+                            d0 = a0 - off0 - H; d0.Y += pl.Up;
+                        }
+                    }
                     // (only when it is further than the animation itself holds the foot: a guard that stands on a straight
                     // leg is at full length where it stands, and "dragging" that foot had it stepping on the spot five
                     // times a second)
                     if (d0.LengthSquared() > L0 * L0 && MathF.Abs(d0.Y) < L0 && d0.Length() > (mF.Translation - H).Length() + 0.015f)
                     {
                         pl.Dragged = true;
-                        float hz = MathF.Sqrt(d0.X * d0.X + d0.Z * d0.Z), want = MathF.Sqrt(L0 * L0 - d0.Y * d0.Y);
+                        // (pulled along by its leg, it comes off the floor - the heel, then the toes of a trailing foot -
+                        // and is stepped from there at once: it used to be dragged over the floor, sliding)
+                        if (Phys.NoSlip) { pl.MustStep = true; pl.Up = MathF.Max(pl.Up, 0.012f); pl.UpWas = pl.Up; d0.Y = (a0 - off0 - H).Y + pl.Up; }
+                        float hz = MathF.Sqrt(d0.X * d0.X + d0.Z * d0.Z), want = MathF.Sqrt(MathF.Max(0, L0 * L0 - d0.Y * d0.Y));
                         if (hz > 1e-4f) { var d1 = new Vector3(d0.X * want / hz, d0.Y, d0.Z * want / hz); pl.Anchor = Vector3.Transform(H + d1 + off0, toWorld); pl.Anchor.Y = Pos.Y; }
                     }
                 }
@@ -490,6 +656,9 @@ public abstract partial class Fighter
             var fkPiv = Vector3.Transform(SolePts[pl.Pivot], mF);
             var pivot = Vector3.Lerp(fkPiv + new Vector3(0, hipDrop, 0), Vector3.Transform(pivotW, toBody), pl.W);
             var qFoot = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, U.Wrap(yaw - fkYaw) * pl.W) * qF);
+            if (pl.Mode == FootMode.Planted) pl.Heel0 = pl.Heel; else pl.Heel = 0;
+            if (Phys.On && pl.Mode == FootMode.Planted && pl.Heel > 0.001f)
+                qFoot = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitX, qFoot), pl.Heel) * qFoot);
             if (going)
             {   // let go: from where it stood to where the animation has it, eased, and lifted on the way by how far it
                 // has to go (it is a small step, not a slide)
@@ -500,12 +669,14 @@ public abstract partial class Fighter
                 pivot = Vector3.Lerp(r0, to, e);
                 pivot.Y += MathF.Min(0.035f, 0.35f * travel) * MathF.Sin(MathF.PI * e);
                 qFoot = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, U.Wrap(pl.RYaw - fkYaw) * (1 - e)) * qF);
+                if (pl.Heel0 > 0.001f) qFoot = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitX, qFoot), pl.Heel0 * (1 - e)) * qFoot);
                 yaw = fkYaw + U.Wrap(pl.RYaw - fkYaw) * (1 - e);
             }
             if (pl.Mode == FootMode.Swing)
             {   // the foot rolls off the toes and lands heel first
                 float u = Math.Clamp(pl.U / pl.T, 0, 1);
                 float pitch = (u < 0.5f ? 18 * MathF.Sin(MathF.PI * u * 2) : -10 * MathF.Sin(MathF.PI * (u - 0.5f) * 2)) * MathF.PI / 180;
+                pitch += pl.Heel0 * (1 - Smooth01(u / 0.35f));       // (the heel was already up when it left the floor)
                 var side = Vector3.Transform(Vector3.UnitX, qFoot);
                 qFoot = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(side, pitch) * qFoot);
             }
@@ -514,7 +685,7 @@ public abstract partial class Fighter
             {   // the step's height is the clearance of the lowest part of the sole, not of the ball of the foot: with
                 // the heel-first landing the heel met the floor two thirds of the way through and was dragged along it
                 // (at 3-4 m/s) for the rest of the step
-                float u = Math.Clamp(pl.U / pl.T, 0, 1), clear = pl.Arc * MathF.Sin(MathF.PI * u) / Scale * pl.W, ly = float.MaxValue;
+                float u = Math.Clamp(pl.U / pl.T, 0, 1), clear = pl.Arc * (pl.IsOver ? OverArc(u) : MathF.Sin(MathF.PI * u)) / Scale * pl.W, ly = float.MaxValue;
                 for (int i = 0; i < 3; i++) ly = MathF.Min(ly, (ankle + Vector3.Transform(SolePts[i], qFoot)).Y);
                 if (ly < clear) ankle.Y += clear - ly;
             }
@@ -526,6 +697,22 @@ public abstract partial class Fighter
                 for (int i = 0; i < 3; i++) ly = MathF.Min(ly, (ankle + Vector3.Transform(SolePts[i], qFoot)).Y);
                 float lift = Math.Clamp(0.012f - ly, 0, 0.15f) * U.Clamp01((fkWorld - 1f) / 1f);
                 if (lift > 0) { ankle.Y += lift; clearW = U.Clamp01(lift / 0.004f); }
+            }
+            if (Phys.On && Phys.NoSlip && pl.Mode != FootMode.Planted && !kicking && wasDown && feetPosOk && dt > 0)
+            {   // (...and so does any other foot that is not standing: it does not travel within half a centimetre of the floor)
+                float ly = float.MaxValue;
+                for (int i = 0; i < 3; i++) ly = MathF.Min(ly, (ankle + Vector3.Transform(SolePts[i], qFoot)).Y);
+                if (ly < 0.0065f)
+                {
+                    float dmin = float.MaxValue;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var pi = ankle + Vector3.Transform(SolePts[i], qFoot);
+                        if (pi.Y - ly > 0.015f) continue;
+                        dmin = MathF.Min(dmin, U.Flat(Vector3.Transform(pi, toWorld) - pl.SoleW[i]).Length());
+                    }
+                    if (slipLift || dmin > 0.25f * dt) { ankle.Y += 0.012f - ly; clearW = 1; }
+                }
             }
             // no part of the sole below the floor: a lower point becomes the contact the foot rolls on
             {
@@ -547,8 +734,8 @@ public abstract partial class Fighter
                 // (a leg the animation itself holds straighter than that is left as the animation has it)
                 float hz2 = (ankle.X - H.X) * (ankle.X - H.X) + (ankle.Z - H.Z) * (ankle.Z - H.Z), L1 = MathF.Max((Rig.Thigh + Rig.Shin) * 0.98f, MathF.Min((mF.Translation - H).Length(), Rig.Thigh + Rig.Shin) - 0.002f);
                 float canY = hz2 < L1 * L1 ? MathF.Sqrt(L1 * L1 - hz2) : 0.35f;
-                hipDropWant = Math.Clamp(MathF.Max(hipDropWant, hipDrop + (H.Y - ankle.Y) - canY), 0, 0.22f);
-                if (pl.Mode == FootMode.Planted && pl.UpHeld) hipDropWant = Math.Clamp(MathF.Max(hipDropWant, hipDrop + pl.Up), 0, 0.22f);
+                hipDropWant = Math.Clamp(MathF.Max(hipDropWant, hipDrop + (H.Y - ankle.Y) - canY), 0, blow ? 0.08f : 0.22f);
+                if (pl.Mode == FootMode.Planted && pl.UpHeld) hipDropWant = Math.Clamp(MathF.Max(hipDropWant, hipDrop + pl.Up), 0, blow ? 0.08f : 0.22f);
             }
             var qT = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(ikBones[tb]));
             var (qT2, qS2) = SolveLeg(H, ankle, qT, Rig.Thigh, Rig.Shin);
@@ -574,7 +761,7 @@ public abstract partial class Fighter
                 }
             }
             if (PlantLog != null && Name == PlantLog && PlantTrace.Count < 20000)
-                PlantTrace.Add($"{Sfx.Clock:0.000} {State} {(s == 0 ? 'L' : 'R')} {pl.Mode} piv={pl.Pivot} W={pl.W:0.00} reach={(ankle - H).Length() / (Rig.Thigh + Rig.Shin):0.0000} fkReach={(mF.Translation - H).Length() / (Rig.Thigh + Rig.Shin):0.0000} anchor={pl.Anchor.X:0.000},{pl.Anchor.Z:0.000} ankleY={ankle.Y:0.000} pos={Pos.X:0.0000},{Pos.Z:0.0000} face={Facing:0.0000} H={H.X:0.000},{H.Y:0.000},{H.Z:0.000} sway={Pose.SwayP:0.00}/{Pose.SwayR:0.00} bob={Pose.Bob:0.000} lean={Pose.LeanF:0.0}");
+                PlantTrace.Add($"{EngineLog.SimT:0.000} {State} {(s == 0 ? 'L' : 'R')} {pl.Mode} piv={pl.Pivot} W={pl.W:0.00} reach={(ankle - H).Length() / (Rig.Thigh + Rig.Shin):0.0000} fkReach={(mF.Translation - H).Length() / (Rig.Thigh + Rig.Shin):0.0000} anchor={pl.Anchor.X:0.000},{pl.Anchor.Z:0.000} ankleY={ankle.Y:0.000} pos={Pos.X:0.0000},{Pos.Z:0.0000} face={Facing:0.0000} H={H.X:0.000},{H.Y:0.000},{H.Z:0.000} sway={Pose.SwayP:0.00}/{Pose.SwayR:0.00} bob={Pose.Bob:0.000} lean={Pose.LeanF:0.0}");
             if (IKCheck)
             {
                 var got = H + Vector3.Transform(new Vector3(0, -Rig.Thigh, 0), qT2) + Vector3.Transform(new Vector3(0, -Rig.Shin, 0), qS2);
@@ -604,6 +791,9 @@ public abstract partial class Fighter
             }
             pl.PT = tl; pl.PS = sl; pl.PF = fl; pl.HasQ = !bare;
             float wv = kicking ? Smooth01(pl.W) : MathF.Max(Smooth01(pl.W), MathF.Max(clearW, U.Clamp01(hipDrop / 0.003f)));
+            // (a foot being let go is where this step put it, on its way to the animation's place - not that again
+            // blended with the animation's leg, which took it under the floor)
+            if (Phys.On && !kicking && going) wv = 1;
             if (s == 0) { res.LThigh = tl; res.LShin = sl; res.LFoot = fl; res.LW = wv; }
             else { res.RThigh = tl; res.RShin = sl; res.RFoot = fl; res.RW = wv; }
             {
@@ -611,6 +801,7 @@ public abstract partial class Fighter
                 pl.Shown = Vector3.Transform(pv, toWorld); pl.Shown.Y = Pos.Y; pl.ShownY = MathF.Max(0, pv.Y); pl.ShownYaw = yaw; pl.HasShown = true;
                 for (int i = 0; i < 3; i++) pl.ShownPt[i] = (ankle + Vector3.Transform(SolePts[i], qFoot)).Y;
                 pl.BallW = Vector3.Transform(ankle + Vector3.Transform(SolePts[1], qFoot), toWorld); pl.HasBall = true;
+                for (int i = 0; i < 3; i++) pl.SoleW[i] = Vector3.Transform(ankle + Vector3.Transform(SolePts[i], qFoot), toWorld);
             }
         }
         Pose.IK = res;

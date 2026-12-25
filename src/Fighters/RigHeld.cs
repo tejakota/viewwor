@@ -166,6 +166,19 @@ public static partial class Rig
         }
     }
 
+    /// <summary>As above, with the hands as the fists they are in a fight. (The fitted shape is an open hand's: it goes
+    /// 5 cm past the knuckles, and a guard was held off, or a blow stopped, that far from anything.)</summary>
+    public static void FightShapes(Matrix4x4[] m, float scale, List<Shape> list)
+    {
+        int from = list.Count; BodyShapes(m, scale, list, false);
+        if (!Phys.On || !Phys.LimbGuard) return;
+        for (int i = from; i < list.Count; i++)
+            if (list[i].Bone is Skin.LHand or Skin.RHand)
+            {
+                var s = list[i]; s.C = Vector3.Transform(new Vector3(0, -0.075f, 0), m[s.Bone]); s.Semi = new Vector3(0.048f * scale); list[i] = s;
+            }
+    }
+
     /// <summary>Only some bones' shapes (bone frames in world).</summary>
     public static void BodyShapes(Matrix4x4[] m, float scale, List<Shape> list, int[] bones)
     {

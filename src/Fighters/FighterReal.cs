@@ -81,6 +81,14 @@ public abstract partial class Fighter
             step = MathF.Max(step / worst, full * 0.08f);
             if (step <= full * 0.08f + 1e-7f && it > 0) break;
         }
+        if (Phys.LimbGuard && Phys.PaceLoop && StrikeLagT > Time - 0.05f - dt && StrikeLag > 0.01f * Scale)
+        {   // the limb as it was drawn is behind the movement - with the body's own speed and the aim on top of the
+            // movement's, its end was at a limb's speed: the movement waits for it (it arrives when it can, on time
+            // by its own clock, instead of being counted from behind or drawn faster than an arm moves)
+            float m = (StrikeFoot ? EngineLog.FootMax : EngineLog.FistMax) * 0.93f * Scale * dt;
+            float pace = StrikeAnim > 1e-4f ? Math.Clamp((m - StrikeLag) / StrikeAnim, 0f, 1f) : StrikeLag > m * 0.5f ? 0f : 1f;
+            step = MathF.Min(step, full * pace);
+        }
         AtkPace = step / full; lastFreePace = AtkPace;
         if (got && AtkT < Atk.Startup && AtkT > Atk.Startup * 0.6f)
         {   // the speed it comes in at: the fastest of the last part of the wind-up (a capture whose contact frame is
@@ -131,6 +139,11 @@ public abstract partial class Fighter
         if (tgt == null || !tgt.Alive || tgt.IsDowned || stepInHeld > Phys.StepInMax) return false;
         float Dz = ZoneContact(st, Atk, tgt, out var zone);
         float D = U.FlatDist(Pos, zone) - Dz;
+        if (Phys.TurnLimit && MathF.Abs(U.Wrap(U.YawTo(Pos, zone) - StrikeYaw(st) - Facing)) > 0.6f)
+        {   // still turning to face him: the blow stays cocked (it is not thrown at a man behind one's back)
+            stepInHeld += dt; stepIn = true;
+            return true;
+        }
         float reach = IsPlayer ? 1.5f : 0.9f;
         if (D > reach + 0.4f) return false;             // too far to commit to: the blow goes out and misses
         float left = (Atk.Startup - AtkT) / MathF.Max(0.2f, AtkSpeed) / MathF.Max(0.3f, lastFreePace);

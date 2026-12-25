@@ -348,6 +348,17 @@ public static partial class Rig
         }
         return q;
     }
+    /// <summary>The bend of an elbow's or knee's local rotation about its hinge (degrees), as Hinge measures it.</summary>
+    public static float HingeBend(Quaternion q)
+    {
+        if (q.W < 0) q = -q;
+        var tw = new Quaternion(q.X, 0, 0, q.W);
+        if (tw.Length() < 1e-6f) return 0;
+        tw = Quaternion.Normalize(tw);
+        return 2 * MathF.Atan2(tw.X, tw.W) / D2R;
+    }
+    /// <summary>The range Hinge keeps that bend in (degrees): an elbow flexes the negative way, a knee the positive.</summary>
+    public static (float lo, float hi) HingeRange(bool elbow) => elbow ? (-160f, 5f) : (-3f, 162f);
     /// <summary>Test counters: how often (and how far, degrees) a hinge had to be held inside its range.</summary>
     public static int HingeClamps, BackBends; public static float WorstHinge, WorstBack, HingeProc; public static string WorstBackWhat = "";
     public static List<string> HingeTrace = Environment.GetEnvironmentVariable("LB_HINGE") != null ? new() : null;
@@ -434,12 +445,14 @@ public static partial class Rig
 
     /// <summary>Set by a fighter just before Draw: his leg stabiliser, used for the final pass.</summary>
     public static JointFilter DrawFilter;
+    /// <summary>Set by a fighter just before Draw: his pose's limbs are already clear of the other bodies.</summary>
+    public static bool Solved;
     public static void Draw(Vector3 pos, float facing, in Pose p0, Look L, float scale, float flash, Action drawHeld = null, float alpha = 1f)
     {
         // on the floor first, then limbs kept out of other bodies (in the order they are drawn), then the floor again
         var p = p0; p.Bob += GroundOffset(p, L);
-        p = SolidLimbs(p, L, pos, facing, scale, null);
-        p.Bob += GroundOffset(p, L);
+        // (a pose the step has already solved against the other bodies is drawn as it is: what is measured is what is seen)
+        if (!Solved) { p = SolidLimbs(p, L, pos, facing, scale, null); p.Bob += GroundOffset(p, L); }
         LastPose = p;
         var skin = Skin.Get(L);
         A = (byte)(255 * U.Clamp01(alpha));

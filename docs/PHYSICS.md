@@ -21,14 +21,26 @@ scripted scenes anyone can rerun: `./run lab <name>`, `./run fight <arena> <seco
   it starts. A falling man who is pushed carries on from where he is.
 - Bodies do not pass through each other, through crates or through walls. One that ends up inside something is
   moved out at walking pace (3.5 m/s from a body, 5 m/s from a crate), not jumped out.
-- A man on the floor is in the way like a low wall: the player slides along him, the others go round, and at a
-  run the feet are caught - a stumble.
+- A man lying across the way is stepped over, by the player and by the others: a foot is set close to him, the other
+  goes over with the sole clear of him and comes down on the far side, the hips coming down as far as the long step
+  needs. Where he is too wide (spread arms) the walker bears to the nearest place he can be stepped over; where there
+  is none, or no room to land, he goes round. A runner checks his speed to do it.
+- A body turns at two full turns a second at most.
+- A man knocked out goes limp: seventeen points of mass joined by his bones, each joint with its range, moved only
+  by gravity, the speed he had and the blow; they meet the floor, crates and other men. He never gains energy from
+  his own joints. (`src/Fighters/Ragdoll.cs`)
 
 **Feet**
 
 - A foot that is on the floor stays on its spot, in the world, while the body moves over it. It leaves when the
   animation lifts it, or when the leg can no longer hold it - then it steps: lifted, carried, put down on a spot
   that is fixed before it lands.
+- A foot does not travel over the floor while it is on it, whatever moves the body: it is held where it stands, its
+  heel comes up when the leg is at full stretch, and past that it is lifted and steps.
+- One foot carries him: a standing foot does not start a step while the other is in the air (below 2.5 m/s).
+- A foot in the air has inertia: it changes speed no faster than a leg can, and the last degrees of a straightening
+  knee come slowly.
+- A foot is not put down on another man's foot, or in a man on the floor.
 - The body's height is decided once per step. When a leg cannot reach its foot the hips come down for it; in a run
   there is a flight phase with no foot down.
 - A foot is put down at the height it was drawn at and finishes coming down only as fast as its leg can follow.
@@ -44,7 +56,13 @@ scripted scenes anyone can rerun: `./run lab <name>`, `./run fight <arena> <seco
   goes to that skin and stays on it: the body stops it. It is never drawn inside a body.
 - A blow is counted when the fist or foot, as drawn, is on the skin (within 3.5 cm), or arriving there within the
   step. One that ends short has missed.
-- Arms give way when another body is in them; arms do not push whole bodies about.
+- A blow lands with whichever part of the fist and forearm, or foot and shin, meets him first, on whatever of him is in
+  its way - a raised guard too.
+- The end of every arm and free leg is led from where it was drawn a step ago toward where the movement wants it, no
+  faster than a limb moves, and stops at or slides along what is in its way. The blow's clock waits for a limb that
+  is at its speed. (`src/Fighters/LimbGuard.cs`)
+- Arms do not push whole bodies about.
+- What is drawn is the step's result exactly: nothing is solved again while drawing.
 
 ## Measured
 
@@ -54,81 +72,69 @@ scripted scenes anyone can rerun: `./run lab <name>`, `./run fight <arena> <seco
 
 | | before | now |
 |---|---|---|
-| Footwork, walk, jog, run (10 gaits): feet sliding, of the steps a foot is on the floor | 7.1 % | 0.2 % |
-| ... slid per second | 18.8 cm | 0.3 cm |
-| ... leg shakes per second | 0.02 | 0.01 |
-| 14 manoeuvres (starts, stops, ramps, circles, zigzag, turns on the spot): feet sliding | 8.5 % | 0.5 % |
-| ... slid per second | 30.2 cm | 1.1 cm |
-| ... leg shakes per second | 0.06 | 0.07 |
+| Footwork, walk, jog, run (10 gaits): feet sliding, of the steps a foot is on the floor | 7.1 % | under 0.1 % |
+| ... slid per second | 15.6 cm | under 0.1 cm |
+| ... leg shakes per second | 0.02 | 0.06 |
+| 14 manoeuvres (starts, stops, ramps, circles, zigzag, turns on the spot): feet sliding | 8.4 % | 0.1 % |
+| ... slid per second | 24.8 cm | 0.5 cm |
+| ... leg shakes per second | 0.07 | 0.05 |
 
 ### Blows on a standing man (`./run lab bench`, `hits`, `far`, `dodges`)
 
 | | before | now |
 |---|---|---|
 | The hero's ten blows: landed | 9 | 10 |
-| ... gap between fist or foot and skin when counted, mean / worst | 12.0 / 24.8 cm | 1.0 / 3.1 cm |
-| ... fastest the striking limb is drawn: cross (limit: 12 m/s for a fist) | 29.0 m/s | 12.8 m/s |
+| ... gap between limb and skin when counted, mean / worst | 12.0 / 24.8 cm | 1.2 / 4.3 cm |
+| ... fastest the striking limb is drawn: cross (limit: 12 m/s for a fist) | 29.0 m/s | 11.1 m/s |
 | ... roundhouse (limit: 18 m/s for a foot) | 85.7 m/s | 13.0 m/s |
-| ... uppercut | 31.2 m/s | 23.8 m/s |
-| Enemies' blows on the hero: feet sliding (both men) | 8.9 % | 0.3 % |
-| The same, stepping in from 1.6 m further out | 4.9 % | 0.2 % |
-| The hero's five defences: feet sliding | 22.0 % | 0.9 % |
+| ... uppercut | 31.2 m/s | 11.2 m/s |
+| Enemies' blows on the hero: feet sliding (both men) | 8.6 % | 0.1 % |
+| The same, stepping in from 1.6 m further out | 4.7 % | 0.1 % |
+| The hero's five defences: feet sliding | 21.7 % | 0.2 % |
 
 ### Bodies (`./run lab bench`)
 
 | | before | now |
 |---|---|---|
 | Running at 6.3 m/s into a standing man of the same mass | runner 6.3 m/s, he 0.0: nothing happens | both at 2.9 m/s 0.05 s later, he stumbles back; momentum 428 kg m/s before, 396 after (the runner brakes) |
-| Walking across, running across, walking along a man on the floor | walked through him, 3 of 3 | stayed off him, 3 of 3 |
+| Walking across, running across, walking along a man on the floor | walked through him, 3 of 3 | stepped over him twice, went round him once; through him never |
 
-### Six autoplayed fights (school yard and warehouse, seeds 11-13, 40 s each)
+### Autoplayed fights (school yard and warehouse, seeds 11-13, 40 s each)
 
-A fight cannot be repeated across builds, so these are sums over six fights; from one set of six to another the
-sliding figure moves by a point or two for the same engine.
+A fight cannot be repeated across builds, so "before" is the average of six fights and "now" the average of three
+sets of six on the last three builds. Knock-outs in the three sets were 39, 36 and 26: that is how much six fights vary.
 
-| | before | now |
+| per six fights | before | now |
 |---|---|---|
-| Feet sliding, of the steps a foot is on the floor | 49.1 % | 6.9 % |
-| Slid per fighter per second | 138.4 cm | 29.3 cm |
-| Leg shakes per fighter per second | 3.56 | 1.29 |
-| Blows counted | 247 | 214 |
-| ... of them with the limb still short of the skin | 44 | 1 |
-| ... gap to the skin when counted, mean / worst | 8.0 / 32.0 cm | 1.8 / 10.1 cm |
-| Blows that missed a man still in front | 45 | 35 |
-| Knock-outs | 38 | 27 |
-| Striking limb faster than the limit, of its steps: hero / others | 21.3 % / 11.4 % | 4.8 % / 3.7 % |
-| Body accelerating harder than its grip allows, of steps | 13.0 % | 6.3 % |
-| Furthest a body is moved in one step | 71.1 cm | 13.6 cm |
-| A limb more than 3 cm under another man's skin, of frames | 0.1 % | 5.1 % |
+| Feet sliding, of the steps a foot is on the floor | 48.0 % | 0.5 % |
+| Slid per fighter per second | 116.5 cm | 1.9 cm |
+| Leg shakes per fighter per second | 3.19 | 0.51 |
+| Neither foot near the floor at under 2 m/s, of steps | 2.8 % | 5.0 % |
+| Blows counted | 245 | 181 |
+| ... of them with the limb still short of the skin | 49 | 0.3 |
+| ... gap to the skin when counted, mean / worst | 8.5 / 33.3 cm | 1.2 / 9.6 cm |
+| Blows that missed a man still in front | 30 | 31 |
+| Knock-outs | 36 | 34 |
+| Striking limb faster than the limit, of its steps: hero / others | 22.6 % / 12.8 % | under 0.1 % / 0 % |
+| Body accelerating harder than its grip allows, of steps | 12.9 % | 6.9 % |
+| Furthest a body is moved in one step | 97.0 cm | 12.7 cm |
+| A limb more than 3 cm under another standing man's skin, of frames | under 0.1 % | 0.8 % |
+| Any two parts of two men (standing, falling or lying) more than 6 cm into each other, of frames | 0.1 % | 5.3 % |
 
-The last row is worse than before, and the reason is the row above the blows: before, blows were counted from
-8 cm away on average and limbs were moved in single frames, so limbs seldom reached a body at all. Now they reach
-it, and what stops them is not yet complete (below).
+How a slide is counted changed with this version: a foot that was in the air a step ago and is on the floor now has
+landed, and that step is no longer a slide. The same rule is used for both columns. Counted the old way
+(`LB_SLIDESTRICT=1`) two fights give 1.3 % now against 49.6 % before.
 
-## What is still not right
+Blows take the time a limb needs and land only where they touch, so there are fewer of them; what each does was
+retuned to match (`Phys.HeroBlow`, `Phys.GangBlow`) and the fight's pace is what it was.
 
-Listed so that nobody finds them out the hard way.
+The last two rows are higher than before because men now fight at touching distance: before, a fifth of all blows
+landed from a third of a metre away and bodies were jumped apart. What is left are grazes of a step or two - a foot
+passing a foot, a forearm across a chest, a man falling against the one who hit him.
 
-- **Feet still slide in fights: about 7 to 9 % of the steps a foot is on the floor** (6.9 % in the six
-  fights above, up to 9.5 % in other sets of six; 49 % before; 0.2 % for a man walking on his own). It happens in blows thrown with the body travelling, in the step-in before a blow, in
-  dodges, when a man is hit while moving, and when a standing man is pushed by another. The feet are right when one
-  body moves by itself; they are not yet right when something else moves it.
-- **Legs still shake in fights: about 1.3 times per fighter per second** (3.6 before; 0.01 walking alone),
-  mostly in blows, dodges and hit reactions. The count includes 3-degree flutters as well as visible jerks.
-- **Limbs go into bodies: a limb is more than 3 cm under another man's skin in about 5.1 % of frames**, more
-  than 6 cm in 3.0 %, at worst 25.8 cm. The striking fist or foot is kept out; the rest of the arm, the
-  other arm and the legs in a clinch are not always.
-- **Striking limbs are still too fast in some steps**: 4.8 % of the hero's and 3.7 % of the others'
-  striking-limb steps are above the limit, with single steps far above it when a blow is let go of after a miss.
-  The uppercut, the cross and the jump kick each have steps over the limit on the bench too.
-- **A blow that ends a few centimetres short is a miss** where it used to be counted: 35 misses in six
-  fights (45 before, when blows were also aimed worse). Knock-outs come slower than before (27 against 38 in
-  six fights); the game's balance was not retuned.
-- **Bodies can still be moved 10 to 20 cm in a single step** when several things push them at once (13.6 cm
-  at worst in these fights; 71 cm before).
-- **Nobody steps over a man on the floor.** They are stopped by him and go round.
-- **No ragdoll.** A fall is one pendulum followed by a captured landing; a man does not fold over a crate or pile
-  onto another.
+## What it does not model
+
 - **One body type.** Mass, reach and limits are an adult man's, scaled; a child-sized or very heavy character is
   that body scaled, not a different one.
+- **A man who will get up does not go limp.** He falls as a conscious man does, and gets up from a captured pose.
 - **Game rules are not physics.** Health, balance, stun times and damage are numbers chosen for play.

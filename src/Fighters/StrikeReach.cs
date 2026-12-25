@@ -92,7 +92,7 @@ public partial class Fighter
         // the skin it will meet there: the nearest surface of him to that point (his guard, if that is in the way)
         bool foot = st.Limb is Limb.LFoot or Limb.RFoot;
         float limbR = (foot ? 0.05f : 0.045f) * Scale;
-        pinShapes.Clear(); Rig.BodyShapes(tgt.Bones, tgt.Scale, pinShapes, false);
+        pinShapes.Clear(); Rig.FightShapes(tgt.Bones, tgt.Scale, pinShapes);
         float bestG = float.MaxValue; Vector3 surf = Cw, sn = -Fwd;
         foreach (var sh in pinShapes)
         {
@@ -143,7 +143,36 @@ public partial class Fighter
             if (ik.LAW > 0.001f) { heldSide = 1; heldUp = ik.LUp; heldFore = ik.LFore; heldW = ik.LAW; }
             else if (ik.RAW > 0.001f) { heldSide = -1; heldUp = ik.RUp; heldFore = ik.RFore; heldW = ik.RAW; }
         }
+        // The same for the leg a kick was driving. A kick cut short - he is hit, its target falls, it is called off -
+        // had its foot wherever the reach had put it, 80 cm up, in one frame and under the body in the next (65 m/s):
+        // the leg is let go over 0.15 s, and the foot is not set down (FootPlant) until it has been.
+        ik = Pose.IK;
+        bool legL = ik != null && ik.LW > 0.001f, legR = ik != null && ik.RW > 0.001f;
+        if (heldLegW > 0.05f && !(heldLegSide > 0 ? legL : legR) && carryLegW <= 0) { carryLegW = heldLegW; carryThigh = heldThigh; carryShin = heldShin; carryFoot = heldFoot; carryLegSide = heldLegSide; }
+        if (carryLegW > 0)
+        {
+            carryLegW -= dt / 0.15f;
+            if ((carryLegSide > 0 ? legL : legR) || carryLegW <= 0) carryLegW = 0;
+            else
+            {
+                ik ??= new LegIK();
+                float w = Smooth(U.Clamp01(carryLegW));
+                if (carryLegSide > 0) { ik.LThigh = carryThigh; ik.LShin = carryShin; ik.LFoot = carryFoot; ik.LW = w; }
+                else { ik.RThigh = carryThigh; ik.RShin = carryShin; ik.RFoot = carryFoot; ik.RW = w; }
+                Pose.IK = ik;
+            }
+        }
+        heldLegW = 0;
+        if (ik != null && carryLegW <= 0)
+        {
+            if (ik.LW > 0.001f) { heldLegSide = 1; heldThigh = ik.LThigh; heldShin = ik.LShin; heldFoot = ik.LFoot; heldLegW = ik.LW; }
+            else if (ik.RW > 0.001f) { heldLegSide = -1; heldThigh = ik.RThigh; heldShin = ik.RShin; heldFoot = ik.RFoot; heldLegW = ik.RW; }
+        }
+        ReachLegs = (ik != null && ik.LW > 0.02f ? 1 : 0) | (ik != null && ik.RW > 0.02f ? 2 : 0);
     }
+    Quaternion heldThigh, heldShin, heldFoot, carryThigh, carryShin, carryFoot; int heldLegSide, carryLegSide; float heldLegW, carryLegW;
+    /// <summary>The legs a blow's reach is driving, or still letting go of, this step (bit 0 left, bit 1 right).</summary>
+    public int ReachLegs;
 
     void ReachStrikeCore(float dt)
     {
@@ -212,7 +241,7 @@ public partial class Fighter
                 skin = s0;
                 // the bone of the body part that point is on (the part whose surface it is - not merely the nearest bone, which
                 // for a blow to the chest could be a raised forearm, and carried the point off with the arm)
-                pinShapes.Clear(); Rig.BodyShapes(reachTarget.Bones, reachTarget.Scale, pinShapes, false);
+                pinShapes.Clear(); Rig.FightShapes(reachTarget.Bones, reachTarget.Scale, pinShapes);
                 float bd = float.MinValue;
                 foreach (var sh in pinShapes) { float d = Rig.Inside(sh, skin, 0.015f * reachTarget.Scale, out _); if (d > bd) { bd = d; pinBone = sh.Bone; } }
                 if (pinBone < 0) return;
@@ -227,7 +256,7 @@ public partial class Fighter
                 bool same = false;
                 if (near is { } np && !float.IsNaN(g2))
                 {
-                    pinShapes.Clear(); Rig.BodyShapes(reachTarget.Bones, reachTarget.Scale, pinShapes, false);
+                    pinShapes.Clear(); Rig.FightShapes(reachTarget.Bones, reachTarget.Scale, pinShapes);
                     float bd = float.MinValue; int nb = -1;
                     foreach (var sh in pinShapes) { float d = Rig.Inside(sh, np, 0.015f * reachTarget.Scale, out _); if (d > bd) { bd = d; nb = sh.Bone; } }
                     same = nb == pinBone;
@@ -270,7 +299,7 @@ public partial class Fighter
             foreach (var o in Game.I.Fighters)
             {
                 if (o == this || o.Removed || !o.HasBones || o.State is FState.Down or FState.KO or FState.Falling || U.FlatDist(o.Pos, Pos) > 1.7f * MathF.Max(Scale, o.Scale)) continue;
-                pinShapes.Clear(); Rig.BodyShapes(o.Bones, o.Scale, pinShapes, false);
+                pinShapes.Clear(); Rig.FightShapes(o.Bones, o.Scale, pinShapes);
                 // (against the body where it will be at the end of this step: his shapes are as he was drawn, and he
                 // moves on - a man dodging or lunging into the blow went 10 cm onto the fist before it was stopped)
                 var lead = U.Flat(o.Vel + o.Knock) * dt;
@@ -332,7 +361,7 @@ public partial class Fighter
             foreach (var o in Game.I.Fighters)
             {
                 if (o == this || o.Removed || !o.HasBones || o.State is FState.Down or FState.KO or FState.Falling || U.FlatDist(o.Pos, Pos) > 1.7f * MathF.Max(Scale, o.Scale)) continue;
-                int n0 = stopShapes.Count; Rig.BodyShapes(o.Bones, o.Scale, stopShapes, false);
+                int n0 = stopShapes.Count; Rig.FightShapes(o.Bones, o.Scale, stopShapes);
                 var lead = U.Flat(o.Vel + o.Knock) * dt;
                 for (int i = n0; i < stopShapes.Count; i++) { var sh = stopShapes[i]; sh.C += lead; stopShapes[i] = sh; }
             }
@@ -416,6 +445,28 @@ public partial class Fighter
             float phi = MathF.Atan2(c2, c1), acs = MathF.Acos(Math.Clamp(K / amp, -1f, 1f));
             float d1 = Wrap(phi + acs), d2 = Wrap(phi - acs);
             d = MathF.Abs(d1) < MathF.Abs(d2) ? d1 : d2;                     // the smaller change of the joint
+            if (Phys.On && Phys.LimbGuard && (mid is Skin.LFore or Skin.RFore or Skin.LShin or Skin.RShin))
+            {   // ...that the joint can make: an elbow or a knee only bends one way, and the skeleton holds it to
+                // that (Rig.Hinge) - a solution past its range would be drawn somewhere else than it was solved for
+                var qL = Quaternion.Normalize(Quaternion.Inverse(qU) * qM);
+                var (bLo, bHi) = Rig.HingeRange(mid is Skin.LFore or Skin.RFore);
+                float Bend(float dd) => Rig.HingeBend(Quaternion.CreateFromAxisAngle(Vector3.UnitX, dd) * qL);
+                float Over(float dd) { float bd = Bend(dd); return bd < bLo ? bLo - bd : bd > bHi ? bd - bHi : 0; }
+                float o1 = Over(d1), o2 = Over(d2);
+                if (o1 <= 0.05f && o2 <= 0.05f) { }
+                else if (o1 <= 0.05f) d = d1;
+                else if (o2 <= 0.05f) d = d2;
+                else
+                {   // out of reach either way: as far as the joint goes toward the nearer one
+                    d = o1 < o2 ? d1 : d2;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float bd = Bend(d), t = Math.Clamp(bd, bLo + 0.02f, bHi - 0.02f);
+                        if (MathF.Abs(bd - t) < 0.01f) break;
+                        d += (t - bd) * MathF.PI / 180;
+                    }
+                }
+            }
         }
         var qHinge = Quaternion.CreateFromAxisAngle(a, d);
         var qM2 = Quaternion.Normalize(qHinge * qM);

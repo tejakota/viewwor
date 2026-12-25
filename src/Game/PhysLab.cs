@@ -53,7 +53,7 @@ public class PhysLab
             if (Index >= 0 && Seq[Index].kind is Kind.Cross or Kind.Along && body != null && body.HasBones && placed)
             {   // did he go over the man on the floor? (where his path meets the body: its middle, taken as he set off)
                 float past = Vector3.Dot(hero.Pos - bodyMid, dir);
-                log.Add($"ENGINE {Seq[Index].label}: he ended {past:0.00} m {(past > 0 ? "past" : "short of")} the middle of the body, {MathF.Abs(Vector3.Dot(hero.Pos - bodyMid, new Vector3(-dir.Z, 0, dir.X))):0.00} m to the side of his line; least distance of his feet line to it {minMid:0.00} m - {(crossed ? "HE WENT OVER HIM" : "he did not go over him")}");
+                log.Add($"ENGINE {Seq[Index].label}: he ended {past:0.00} m {(past > 0 ? "past" : "short of")} the middle of the body, {MathF.Abs(Vector3.Dot(hero.Pos - bodyMid, new Vector3(-dir.Z, 0, dir.X))):0.00} m to the side of his line; least distance of his feet line to it {minMid:0.00} m - {(hero.SteppedOver > steppedWas ? "he stepped over him" : crossed ? "HE WENT THROUGH HIM" : "he went round him")}");
             }
             crossed = false; minMid = 9;
             Index++; phaseT = 0; done = placed = met = false; body = null;
@@ -62,7 +62,7 @@ public class PhysLab
             EngineLog.Scope = s.label;
             hero.HP = hero.MaxHP; hero.Balance = hero.BalanceMax; hero.Stamina = 100; hero.Knock = Vector3.Zero; hero.Vel = hero.MoveVel = Vector3.Zero;
             if (hero.State != FState.Idle) hero.SetState(FState.Idle);
-            hero.Pos = Origin; hero.Facing = MathF.PI / 2; dir = Vector3.UnitX; EngineLog.Placed(hero);
+            hero.Pos = Origin; hero.Facing = MathF.PI / 2; dir = Vector3.UnitX; EngineLog.Placed(hero); steppedWas = hero.SteppedOver;
             switch (s.kind)
             {
                 case Kind.Strike:
@@ -133,6 +133,8 @@ public class PhysLab
         // side-on camera, a little above, so feet and floor are in view
         g.LabCam = new Camera3D(focus + new Vector3(0, 1.45f, -4.4f), focus + new Vector3(0, 0.75f, 0), Vector3.UnitY, 40, CameraProjection.Perspective);
     }
+
+    int steppedWas;
 
     /// <summary>The walker's stick: along +X in the world, whatever the game camera is doing.</summary>
     public InputFrame Input(Game g)

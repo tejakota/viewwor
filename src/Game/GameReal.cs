@@ -158,11 +158,35 @@ public partial class Game
 
     public float FloorBodyDepth(Fighter self, Vector3 p) => Phys.On ? FloorDepth(self, p, 0.05f * self.Scale, out _) : 0;
 
+    /// <summary>...nor on another man's foot: beside it, on the side it is nearest to.</summary>
+    Vector3 OffOtherFeet(Fighter self, Vector3 p)
+    {
+        if (!Phys.OffFeet) return p;
+        for (int pass = 0; pass < 2; pass++)
+            foreach (var o in Fighters)
+            {
+                if (o == self || o.Removed || !o.HasBones || Low(o) || U.FlatDist(o.Pos, p) > 0.9f * o.Scale) continue;
+                foreach (int fb in new[] { Skin.LFoot, Skin.RFoot })
+                {
+                    var a = Vector3.Transform(new Vector3(0, -0.09f, -0.03f), o.Bones[fb]); if (a.Y - o.Pos.Y > 0.08f) continue;
+                    var b = Vector3.Transform(new Vector3(0, -0.09f, 0.17f), o.Bones[fb]);
+                    var ab = U.Flat(b - a); float t = Math.Clamp(Vector3.Dot(U.Flat(p - a), ab) / MathF.Max(1e-6f, ab.LengthSquared()), 0, 1);
+                    var d = U.Flat(p - a) - ab * t; float l = d.Length(), r = 0.115f * (self.Scale + o.Scale) * 0.5f;
+                    if (l >= r) continue;
+                    if (l < 1e-3f) { d = U.Flat(self.Pos - o.Pos); l = d.Length(); if (l < 1e-3f) continue; }
+                    p += d / l * MathF.Min(r - (l < r ? l : 0), 0.12f);
+                }
+            }
+        return p;
+    }
+
     /// <summary>A place to put a foot down: p, or if that is in a man lying on the floor, the nearest spot short of
     /// him on the way back to where this man stands (his own side of the body - never the far side).</summary>
     public Vector3 OffFloorBodies(Fighter self, Vector3 p)
     {
-        if (!Phys.On || floorBodies.Count == 0) return p;
+        if (!Phys.On) return p;
+        p = OffOtherFeet(self, p);
+        if (floorBodies.Count == 0) return p;
         float r = 0.06f * self.Scale;
         if (FloorDepth(self, p, r, out _) <= 0.002f) return p;
         var back = U.Flat(self.Pos - p); float bl = back.Length();
@@ -199,6 +223,7 @@ public partial class Game
         dir = Vector3.Zero;
         // (a stomp has to get there: the striking leg is the limb solver's business)
         if (u.State == FState.Attack && u.Atk != null && u.Atk.OnlyDowned) return 0;
+        if (u.Over == d) return 0;                 // (stepping over him: his feet are where the step has put them)
         var p = u.Pos; p.Y = 0;
         float root = FloorDepth(u, p, 0.27f * u.Scale, out dir, d);
         if (root > 0.005f) return root;
@@ -220,6 +245,83 @@ public partial class Game
         }
         dir = side;
         return need;
+    }
+
+    /// <summary>A man lying across the way of someone walking: if a stride takes him over it, with room to land, he
+    /// steps over (Fighter.BeginStepOver).</summary>
+    static readonly bool OverTrace = Environment.GetEnvironmentVariable("LB_OVERTRACE") == "1";
+    /// <summary>How high the body lies along a strip of floor (his own balls, not the whole outline's top).</summary>
+    float TopOn(FloorPoly[] polys, Vector3 a, Vector3 b, float half, Fighter d)
+    {
+        float top = 0; var ab = U.Flat(b - a); float l2 = MathF.Max(1e-6f, ab.LengthSquared());
+        foreach (var q in BallsOf(d))
+        {
+            var w = U.Flat(q.C - a); float t = Math.Clamp(Vector3.Dot(w, ab) / l2, 0, 1);
+            if ((w - ab * t).Length() < half + q.R) top = MathF.Max(top, q.C.Y + q.R - d.Pos.Y);
+        }
+        return top;
+    }
+    /// <summary>How high the highest body on the floor is under a foot going from a to b (0: nothing in its way).</summary>
+    public float FloorTopBetween(Fighter self, Vector3 a, Vector3 b)
+    {
+        if (!Phys.On || floorBodies.Count == 0) return 0;
+        float top = 0;
+        foreach (var (d, polys) in floorBodies)
+            if (d != self && U.FlatDist(d.Pos, a) < 2.4f) top = MathF.Max(top, TopOn(polys, a, b, 0.05f * self.Scale, d));
+        return top;
+    }
+
+    public Vector3 TryStepOver(Fighter f, Vector3 want)
+    {
+        if (!Phys.StepOver || floorBodies.Count == 0 || f.State != FState.Move || f is MasterNpc || f.Pos.Y > 0.01f) return want;
+        float v = want.Length(); if (v < 0.5f) return want;
+        var dir = want / v; float k = f.Scale, now = U.Flat(f.Vel).Length();
+        if (Vector3.Dot(dir, f.Fwd) < 0.3f || f.Knock.LengthSquared() > 0.25f) return want;
+        float look = 0.5f * k + MathF.Max(0, now * now - 4f) / 14f;
+        var side = new Vector3(dir.Z, 0, -dir.X); var p0 = f.Pos; p0.Y = 0;
+        foreach (var (d, polys) in floorBodies)
+        {
+            if (d == f || d.State is not (FState.Down or FState.KO) || U.FlatDist(d.Pos, f.Pos) > look + 2.2f || d.Knock.LengthSquared() > 0.04f) continue;
+            // how far off he begins and ends along a line this much to the side, and whether a stride takes one over there
+            (float near, float far, bool can) Line(float off)
+            {
+                float near = float.MaxValue, far = float.MinValue; var q = p0 + side * off;
+                for (int c = -1; c <= 1; c++)
+                    for (float t = 0; t <= look + 1.5f * k; t += 0.04f)
+                        if (FloorDepth(f, q + dir * t + side * (0.13f * c * k), 0.02f, out _, d) > 0) { near = MathF.Min(near, t); far = MathF.Max(far, t); }
+                if (near > 90 || near < 0.12f * k || far - near > 0.52f * k) return (near, far, false);
+                // (a knee drawn up, a man lying on another: not here)
+                if (TopOn(polys, q + dir * near, q + dir * far, 0.22f * k, d) > 0.40f * k) return (near, far, false);
+                var land = q + dir * (far + 0.35f * k);
+                if (InSolid(land, 0.26f * k) || InSolid(q + dir * ((near + far) * 0.5f), 0.22f * k)) return (near, far, false);
+                for (int c = -1; c <= 1; c++) for (float t = 0.10f; t <= 0.62f; t += 0.08f) if (FloorDepth(f, q + dir * (far + t * k) + side * (0.13f * c * k), 0.03f, out _) > 0) return (near, far, false);
+                foreach (var o in Fighters) if (o != f && o != d && !o.Removed && !Low(o) && U.FlatDist(o.Pos, land) < 0.55f * k) return (near, far, false);
+                return (near, far, true);
+            }
+            var (near, far, can) = Line(0);
+            if (near > look + 0.9f * k) continue;
+            if (can)
+            {
+                if (near > look) continue;
+                float top = TopOn(polys, p0 + dir * near, p0 + dir * far, 0.22f * k, d);
+                f.BeginStepOver(d, dir, near, far, top, MathF.Max(v, now));
+                return want;
+            }
+            // too wide here (across his spread arms): he bears toward the nearest place where he can be stepped over
+            for (float o = 0.12f; o <= 0.85f * k; o += 0.12f)
+                for (int sg = -1; sg <= 1; sg += 2)
+                {
+                    float off = o * (Vector3.Dot(side, f.Vel) < 0 ? -sg : sg);
+                    var (n2, _, c2) = Line(off);
+                    if (!c2) continue;
+                    if (OverTrace) Console.WriteLine($"OVER? t={FightTime:0.000} {f.Name} near={near:0.00} far={far:0.00}: bears {off:0.00}");
+                    // (short of him he goes sideways only as far as it takes, and not on into him)
+                    float ahead = MathF.Max(0, near - 0.36f * k);
+                    var w = dir * ahead + side * (off + MathF.Sign(off) * 0.08f);
+                    return w.LengthSquared() > 1e-4f ? Vector3.Normalize(w) * v : want;
+                }
+        }
+        return want;
     }
 
     /// <summary>A man does not keep walking into a body at his feet: the part of the velocity he wants that points

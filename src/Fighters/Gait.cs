@@ -79,6 +79,15 @@ public static class Gait
 
     public static Pose Compute(Fighter f, Pose stance, bool combat, float time)
     {
+        var p = ComputeOwn(f, stance, combat, time);
+        if (!Phys.On) return p;
+        // stepping over a man: the hips and the trunk of a man standing, the legs are the footwork's (StepOver.cs)
+        float w = f.OverBlend(time);
+        if (w > 0) { f.GuardFootwork = true; f.RunFlight *= 1 - w; p = Pose.Lerp(p, Idle(f, stance, combat, time, f.TurnRate), w * w * (3 - 2 * w)); }
+        return p;
+    }
+    static Pose ComputeOwn(Fighter f, Pose stance, bool combat, float time)
+    {
         f.RunFlight = 0;
         var vel = U.Flat(f.GaitVel);
         float v = vel.Length() / MathF.Max(0.6f, f.Scale);
@@ -95,6 +104,15 @@ public static class Gait
         bool boxerRun = combat && fwd > Fighter.GuardRunFrom && fwd > 0.8f * vel.Length();
         if (combat && !boxerRun) return Strafe(f, stance, v, fwd, side, move, turn);
         return Run(f, stance, v, move, turn, combat);
+    }
+
+    /// <summary>The legs and hips of a run at the speed the body is going, under whatever the rest of the body is
+    /// doing (a blow thrown at a run, a hit taken at one): the upper body is the pose given.</summary>
+    public static Pose RunUnder(Fighter f, Pose upper)
+    {
+        var vel = U.Flat(f.GaitVel);
+        float v = vel.Length() / MathF.Max(0.6f, f.Scale);
+        return Run(f, upper, v, Smooth(0.08f, 0.7f, v), f.TurnRate, true);
     }
 
     // ------------------------------------------------------------------ free locomotion

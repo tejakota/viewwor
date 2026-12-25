@@ -316,7 +316,7 @@ public abstract partial class Fighter
         // measured against the same solid body shapes the collisions use; the fist / foot / elbow radius subtracted
         float limbR = (st.Limb is Limb.LFoot or Limb.RFoot ? 0.05f : 0.045f) * Scale;
         var shapes = new List<Rig.Shape>();
-        Rig.BodyShapes(target.Bones, target.Scale, shapes, false);
+        Rig.FightShapes(target.Bones, target.Scale, shapes);
         // distance to the nearest surface: grow the limb radius until it touches (bisection on the ellipsoid test)
         float gap = float.MaxValue;
         foreach (var sh in shapes)
@@ -342,7 +342,7 @@ public abstract partial class Fighter
         gap = float.NaN; normal = Vector3.UnitY;
         if (!hasBones || !target.HasBones) return null;
         var shapes = new List<Rig.Shape>();
-        Rig.BodyShapes(target.Bones, target.Scale, shapes, false);
+        Rig.FightShapes(target.Bones, target.Scale, shapes);
         // the nearest skin to a point: grow a sphere until it touches a part; the touching side is the skin there
         (float g, Vector3 surf, Vector3 n) Nearest(Vector3 pt, float r)
         {
@@ -394,6 +394,20 @@ public abstract partial class Fighter
         }
         var hit = Vector3.Transform(off, Bones[bone]);
         var (gg, surf, nn) = Nearest(hit, limbR);
+        if (Phys.On && Phys.LimbGuard && Phys.LimbLands && bone is Skin.LHand or Skin.RHand or Skin.LFoot or Skin.RFoot)
+        {   // a blow lands with whichever part of the forearm and fist (shin and foot) meets him first: a kick that
+            // comes round onto his head with the ankle or the shin has landed, though the ball of the foot is past him;
+            // a hook stopped on his raised forearm by its own forearm has landed there
+            bool leg = bone is Skin.LFoot or Skin.RFoot;
+            int midB = bone == Skin.LHand ? Skin.LFore : bone == Skin.RHand ? Skin.RFore : bone == Skin.LFoot ? Skin.LShin : Skin.RShin;
+            var e = Bones[bone].Translation; var j = Bones[midB].Translation;
+            float r2 = (leg ? 0.05f : 0.04f) * Scale;
+            for (int k = 0; k < (leg ? 4 : 3); k++)
+            {
+                var (g2, s2, n2) = Nearest(k == 0 ? e : k == 1 ? (e + j) * 0.5f : k == 2 ? j : Vector3.Transform(SolePts[2] + new Vector3(0, 0.03f, -0.01f), Bones[bone]), k == 3 ? 0.03f * Scale : r2);
+                if (g2 < gg) { gg = g2; surf = s2; nn = n2; }
+            }
+        }
         gap = gg; normal = nn; return surf;
     }
 

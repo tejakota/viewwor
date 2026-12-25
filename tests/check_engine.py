@@ -106,7 +106,9 @@ def bench():
     c.limit("blows counted with the limb still short of the skin", num(r"blows total: \d+ landed; (\d+) counted", log), most=0)
     c.limit("worst gap between limb and skin when a blow is counted", num(r"mean gap [\d.]+ cm, worst ([\d.]+) cm", log), most=5, unit=" cm")
     c.limit("blows that missed a man standing still", num(r"misses with the target still locked[^:]*: (\d+)", log), most=1)
-    c.limit("times the walker stayed off the man on the floor, of 3", float(len(re.findall(r"he did not go over him", log))), least=3)
+    c.limit("times a walker went through the man on the floor, of 3", float(len(re.findall(r"HE WENT THROUGH HIM", log))), most=0)
+    c.limit("times he stepped over him or went round him, of 3", float(len(re.findall(r"he stepped over him|he went round him", log))), least=3)
+    c.limit("times he stepped over him", float(len(re.findall(r"he stepped over him", log))), least=1)
     m = re.search(r"collision \(run into a standing man\).*?later Arjun ([\d.]+) m/s, he ([\d.]+) m/s.*?momentum before (\d+) kg\.m/s, after (\d+).*?both at ([\d.]+) m/s", log)
     if m:
         va, vb, p0, p1, v = map(float, m.groups())
@@ -115,7 +117,7 @@ def bench():
         c.limit("speed after the collision, off the inelastic value", round(max(abs(va - v), abs(vb - v)), 2), most=0.6, unit=" m/s")
     else:
         c.limit("the collision was measured", None, most=0)
-    feet(c, log, 6, 16, 1.2)
+    feet(c, log, 1.5, 6, 1.2)
     return c
 
 
@@ -125,15 +127,21 @@ def fights():
     c = Check("fights")
     for arena, seed in ((1, 11), (0, 12)):
         tag = f"fight{arena}"
-        code, log, console, secs = engine(tag, ["--autotest", str(arena), "40", "{out}", "--god"], env={"LB_SEED": str(seed)})
+        code, log, console, secs = engine(tag, ["--autotest", str(arena), "40", "{out}", "--god"], env={"LB_SEED": str(seed), "LB_OVERLAP": "1"})
         c.secs += secs
         if not c.ran(code, log, console):
             continue
         where = "school yard" if arena == 1 else "warehouse"
-        c.limit(f"{where}: feet sliding", num(r"feet total: ([\d.]+)%", log), most=18, unit=" %")
-        c.limit(f"{where}: leg shakes per fighter-second", num(r"leg shake ([\d.]+) per fighter-second", log), most=4.0)
+        c.limit(f"{where}: feet sliding", num(r"feet total: ([\d.]+)%", log), most=2.5, unit=" %")
+        c.limit(f"{where}: leg shakes per fighter-second", num(r"leg shake ([\d.]+) per fighter-second", log), most=1.8)
+        c.limit(f"{where}: neither foot on the floor, at under 2 m/s", num(r"of the floor in ([\d.]+)% of steps", log), most=14, unit=" %")
+        c.limit(f"{where}: an arm or leg over 3 cm inside another man", num(r"standing body in ([\d.]+)% of frames", log), most=5, unit=" % of frames")
+        c.limit(f"{where}: any parts over 6 cm into each other", num(r"bodies deeper: ([\d.]+)% of frames", log), most=12, unit=" % of frames")
+        over = [float(x) for x in re.findall(r"([\d.]+)% of steps above the limit", "\n".join(l for l in log.splitlines() if "peak=" in l))]
+        c.limit(f"{where}: a blow drawn faster than a limb moves", max(over) if over else None, most=3, unit=" % of steps")
+        c.limit(f"{where}: a limp man's bones stretched", num(r"limp bodies: \d+, bones stretched by at most ([\d.]+)%", log), most=35, unit=" %")
         jumps = [float(x) for x in re.findall(r"jump= *([\d.]+)", log)]
-        c.limit(f"{where}: furthest a body is moved in one step", max(jumps) if jumps else None, most=45, unit=" cm")
+        c.limit(f"{where}: furthest a body is moved in one step", max(jumps) if jumps else None, most=30, unit=" cm")
         c.limit(f"{where}: blows landed", num(r"blows total: (\d+) landed", log), least=5)
     return c
 
@@ -162,11 +170,11 @@ def arcade():
 
 CHECKS = {
     # name: (function, in the quick set)                                         sliding %, cm / s, shakes / s
-    "gait":   (lab("gait",   ["--autotest", "0", "30", "{out}", "--lab", "--gait"],     1.5, 2.0, 0.15), True),
-    "moves":  (lab("moves",  ["--autotest", "0", "72", "{out}", "--lab", "--moves"],    2.5, 4.0, 0.30), True),
-    "hits":   (lab("hits",   ["--autotest", "1", "26", "{out}", "--lab"],               4.0, 30,  0.30), False),
-    "far":    (lab("far",    ["--autotest", "1", "26", "{out}", "--lab", "--far"],      3.0, 25,  0.30), False),
-    "dodges": (lab("dodges", ["--autotest", "1", "22", "{out}", "--lab", "--dodges"],   4.0, 10,  0.30), False),
+    "gait":   (lab("gait",   ["--autotest", "0", "30", "{out}", "--lab", "--gait"],     0.5, 1.0, 0.20), True),
+    "moves":  (lab("moves",  ["--autotest", "0", "72", "{out}", "--lab", "--moves"],    1.0, 2.0, 0.30), True),
+    "hits":   (lab("hits",   ["--autotest", "1", "26", "{out}", "--lab"],               1.0, 20,  0.30), False),
+    "far":    (lab("far",    ["--autotest", "1", "26", "{out}", "--lab", "--far"],      1.0, 16,  0.30), False),
+    "dodges": (lab("dodges", ["--autotest", "1", "22", "{out}", "--lab", "--dodges"],   1.0, 4,   0.30), False),
     "bench":  (bench, False),
     "fights": (fights, False),
     "game":   (game, False),
