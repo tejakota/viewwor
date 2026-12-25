@@ -52,7 +52,7 @@ public abstract partial class Fighter
         /// <summary>This standing foot is as far from the hip as the leg reaches (the other foot must come down at once).</summary>
         public bool AtReach, Dragged;
         /// <summary>The sole's three points as last drawn (world), for the rule that a foot on the floor does not travel.</summary>
-        public readonly Vector3[] SoleW = new Vector3[3]; public bool HasSole; public bool MustStep, IsOver;
+        public readonly Vector3[] SoleW = new Vector3[3]; public bool HasSole; public bool MustStep, IsOver; public float LiftW;
         /// <summary>How far the heel of this standing foot is raised (radians about the ball or toes), and what it was when the foot left the floor.</summary>
         public float Heel, Heel0;
     }
@@ -86,6 +86,8 @@ public abstract partial class Fighter
     public bool SteppedFootwork => FootPlanting && GuardFootwork && State is FState.Move or FState.Stagger or FState.Block or FState.Idle && Pos.Y <= 0.01f;
     /// <summary>Set by the gait each frame: standing or moving in a guard (footwork), not walking or running freely.</summary>
     public bool GuardFootwork = true;
+    /// <summary>Running with the guard up (the gait's last choice between that and footwork).</summary>
+    public bool GuardRuns;
 
     Vector3 feetPos; float feetPosT = -9;
     readonly Vector3[,] drawnSole = new Vector3[2, 3]; readonly float[] drawnYaw = new float[2]; float drawnT = -9;
@@ -548,6 +550,10 @@ public abstract partial class Fighter
                 }
             }
             bool bare = pl.W <= 0.001f;
+            // (how much of the swing's clearance it has: come to over 40 ms, not from step to step - in slow motion the
+            // foot's speed over a 3 ms step wavers, and the lift went on and off with it, twisting the knee each time)
+            float liftTo = freeGait && pl.Mode == FootMode.Free ? U.Clamp01((fkWorld - 1f) / 1f) : 0;
+            pl.LiftW = pl.Mode == FootMode.Planted ? 0 : pl.LiftW + Math.Clamp(liftTo - pl.LiftW, -dt / 0.04f, dt / 0.04f);
             bool swinging = freeGait && pl.Mode == FootMode.Free && speed > 0.15f && fkWorld > 1f;
             // (the leg that delivers a kick belongs to the blow's reach, solved on this same body: nothing is added here)
             if (bare)
@@ -695,8 +701,8 @@ public abstract partial class Fighter
                 // it at 2-4 mm in mid-swing - at 6 m/s that reads as a foot scuffing along the ground)
                 float ly = float.MaxValue;
                 for (int i = 0; i < 3; i++) ly = MathF.Min(ly, (ankle + Vector3.Transform(SolePts[i], qFoot)).Y);
-                float lift = Math.Clamp(0.012f - ly, 0, 0.15f) * U.Clamp01((fkWorld - 1f) / 1f);
-                if (lift > 0) { ankle.Y += lift; clearW = U.Clamp01(lift / 0.004f); }
+                float lift = Math.Clamp(0.012f - ly, 0, 0.15f) * (Phys.On ? pl.LiftW * pl.LiftW * (3 - 2 * pl.LiftW) : U.Clamp01((fkWorld - 1f) / 1f));
+                if (lift > 0) { ankle.Y += lift; clearW = Phys.On ? pl.LiftW : U.Clamp01(lift / 0.004f); }
             }
             if (Phys.On && Phys.NoSlip && pl.Mode != FootMode.Planted && !kicking && wasDown && feetPosOk && dt > 0)
             {   // (...and so does any other foot that is not standing: it does not travel within half a centimetre of the floor)

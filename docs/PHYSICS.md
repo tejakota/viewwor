@@ -99,27 +99,29 @@ scripted scenes anyone can rerun: `./run lab <name>`, `./run fight <arena> <seco
 | Running at 6.3 m/s into a standing man of the same mass | runner 6.3 m/s, he 0.0: nothing happens | both at 2.9 m/s 0.05 s later, he stumbles back; momentum 428 kg m/s before, 396 after (the runner brakes) |
 | Walking across, running across, walking along a man on the floor | walked through him, 3 of 3 | stepped over him twice, went round him once; through him never |
 
-### Autoplayed fights (school yard and warehouse, seeds 11-13, 40 s each)
+### 24 autoplayed fights (school yard and warehouse, seeds 11-22, 40 s each)
 
-A fight cannot be repeated across builds, so "before" is the average of six fights and "now" the average of four
-sets of six on the last four builds. Knock-outs in the four sets were 39, 36, 26 and 37: that is how much six fights vary.
+Both columns are the same 24 seeds on the same build. A fight does not repeat across builds, and one fight differs from the
+next, so a single fight can be a good deal better or worse than these averages.
 
-| per six fights | before | now |
+| | before | now |
 |---|---|---|
-| Feet sliding, of the steps a foot is on the floor | 48.0 % | 0.5 % |
-| Slid per fighter per second | 116.5 cm | 2.0 cm |
-| Leg shakes per fighter per second | 3.19 | 0.59 |
-| Neither foot near the floor at under 2 m/s, of steps | 2.8 % | 5.0 % |
-| Blows counted | 245 | 182 |
-| ... of them with the limb still short of the skin | 49 | 0.5 |
-| ... gap to the skin when counted, mean / worst | 8.5 / 33.3 cm | 1.3 / 14.0 cm |
-| Blows that missed a man still in front | 30 | 31 |
-| Knock-outs | 36 | 35 |
-| Striking limb faster than the limit, of its steps: hero / others | 22.6 % / 12.8 % | under 0.1 % / 0 % |
-| Body accelerating harder than its grip allows, of steps | 12.9 % | 6.9 % |
-| Furthest a body is moved in one step (now: the last two sets; 24.8 cm in an earlier one, a limp body, since capped) | 97.0 cm | 12.7 cm |
-| A limb more than 3 cm under another standing man's skin, of frames | under 0.1 % | 0.9 % |
-| Any two parts of two men (standing, falling or lying) more than 6 cm into each other, of frames | 0.1 % | 5.6 % |
+| Feet sliding, of the steps a foot is on the floor | 48.5 % | 0.5 % |
+| Slid per fighter per second | 115 cm | 2.0 cm |
+| Leg shakes per fighter per second, average / worst fight | 3.85 | 0.51 / 0.72 |
+| Neither foot near the floor at under 2 m/s, of steps | 2.9 % | 5.0 % |
+| Blows counted | 984 | 749 |
+| ... of them with the limb still short of the skin | 163 | 5 |
+| ... gap to the skin when counted, mean / worst | 8.4 / 67.6 cm | 1.2 / 19.9 cm |
+| Blows that missed a man still in front | 127 | 130 |
+| Knock-outs | 154 | 148 |
+| Damage the player takes, per fight | 35 | 38 |
+| Striking limb faster than the limit, of its steps: hero / others | 22.4 % / 12.5 % | 0 % / under 0.1 % |
+| Body accelerating harder than its grip allows, of steps | 13.6 % | 6.3 % |
+| Furthest a standing man is moved in one step | 229 cm | 11.9 cm |
+| ... a falling man | not taken | 22 cm |
+| A limb more than 3 cm under another standing man's skin, of frames | 0.1 % | 2.0 % |
+| Any two parts of two men (standing, falling or lying) more than 6 cm into each other, of frames | 0.4 % | 5.5 % |
 
 How a slide is counted changed with this version: a foot that was in the air a step ago and is on the floor now has
 landed, and that step is no longer a slide. The same rule is used for both columns. Counted the old way
@@ -128,9 +130,10 @@ landed, and that step is no longer a slide. The same rule is used for both colum
 Blows take the time a limb needs and land only where they touch, so there are fewer of them; what each does was
 retuned to match (`Phys.HeroBlow`, `Phys.GangBlow`) and the fight's pace is what it was.
 
-The last two rows are higher than before because men now fight at touching distance: before, a fifth of all blows
-landed from a third of a metre away and bodies were jumped apart. What is left are grazes of a step or two - a foot
-passing a foot, a forearm across a chest, a man falling against the one who hit him.
+The last two rows are higher than before because men now fight at touching distance: before, one blow in six
+landed without touching and bodies were jumped apart. What is left are grazes of a step or two - a foot
+passing a foot, a forearm across a chest, a man falling against the one who hit him - and now and then a limp hand
+lying on a chest, which counts for as long as it lies there (one of the 24 fights has 22 % for that reason).
 
 ## What it does not model
 

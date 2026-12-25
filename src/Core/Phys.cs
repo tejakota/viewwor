@@ -89,7 +89,7 @@ public static class Phys
     /// <summary>The fight's pace. With blows that take the time a limb needs and land only where they touch, the player
     /// lands about a quarter fewer in the same time, and the gang about a quarter more, than when a blow counted from
     /// a third of a metre away: what each is worth makes up for it (as many knock-outs a minute, as much taken).</summary>
-    public const float HeroBlow = 1.45f, GangBlow = 0.80f;
+    public const float HeroBlow = 1.60f, GangBlow = 0.95f;
     /// <summary>A foot is not set down on another man's foot (LB_OFFFEET=0: off).</summary>
     public static readonly bool OffFeet = Environment.GetEnvironmentVariable("LB_OFFFEET") != "0";
     /// <summary>A foot in the air has inertia: no more acceleration than a leg produces (LegInertia.cs).

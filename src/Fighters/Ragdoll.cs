@@ -19,7 +19,7 @@ public abstract partial class Fighter
     // points along his bones that meet other bodies too (between two of the seventeen, how far along, how thick)
     static readonly (int a, int b, float t, float r)[] ragMid = {
         (HL, KL, 0.35f, 0.075f), (HL, KL, 0.7f, 0.065f), (HR, KR, 0.35f, 0.075f), (HR, KR, 0.7f, 0.065f), (KL, AL, 0.5f, 0.055f), (KR, AR, 0.5f, 0.055f),
-        (AL, TL, 0.6f, 0.045f), (AR, TR, 0.6f, 0.045f), (SL, EL, 0.5f, 0.05f), (SR, ER, 0.5f, 0.05f), (EL, WL, 0.5f, 0.04f), (ER, WR, 0.5f, 0.04f), (EL, WL, 1.3f, 0.045f), (ER, WR, 1.3f, 0.045f),
+        (AL, TL, 0.6f, 0.055f), (AR, TR, 0.6f, 0.055f), (SL, EL, 0.45f, 0.062f), (SL, EL, 0.75f, 0.058f), (SR, ER, 0.45f, 0.062f), (SR, ER, 0.75f, 0.058f), (EL, WL, 0.33f, 0.052f), (EL, WL, 0.67f, 0.048f), (ER, WR, 0.33f, 0.052f), (ER, WR, 0.67f, 0.048f), (EL, WL, 1.3f, 0.05f), (ER, WR, 1.3f, 0.05f),
         (WM, NK, 0.5f, 0.12f), (HL, SL, 0.6f, 0.10f), (HR, SR, 0.6f, 0.10f) };
     static Vector3[] ragRest; static float[,] ragLen;      // the body's own proportions (metres, scale 1)
     static readonly (int a, int b)[] ragBones = {
@@ -30,7 +30,7 @@ public abstract partial class Fighter
         (HL, SL, 0.84f, 1.05f), (HR, SR, 0.84f, 1.05f), (HL, SR, 0.86f, 1.05f), (HR, SL, 0.86f, 1.05f),   // the spine: bend and twist
         (HD, WM, 0.86f, 1.02f), (HD, SL, 0.72f, 1.25f), (HD, SR, 0.72f, 1.25f) };                         // the neck
     readonly Vector3[] ragP = new Vector3[RagN], ragV = new Vector3[RagN], ragWas = new Vector3[RagN], ragQ = new Vector3[RagN];
-    float ragWasT = -9, ragStill, ragAge, ragTop; Vector3 ragPos, ragVel; bool ragLanded, ragAsleep;
+    float ragDeep, ragWasT = -9, ragStill, ragAge, ragTop; Vector3 ragPos, ragVel; bool ragLanded, ragAsleep;
     readonly Vector3[] ragX = new Vector3[4];
     /// <summary>His body is limp (knocked out) and moved by its own weight.</summary>
     public bool Limp;
@@ -68,7 +68,7 @@ public abstract partial class Fighter
             ragV[i] = own * 0.5f + fallDir * (fallW * MathF.Max(0, ragP[i].Y - Pos.Y));
         }
         ragV[KL] += Fwd * (0.9f * Scale); ragV[KR] += Fwd * (0.7f * Scale);      // the knees give
-        Limp = true; ragPos = Pos; ragLanded = ragAsleep = false; ragStill = ragAge = 0; RagCount++;
+        Limp = true; Over = null; ragPos = Pos; ragLanded = ragAsleep = false; ragStill = ragAge = 0; RagCount++;
         for (int i = 0; i < 4; i++) ragX[i] = Vector3.Zero;
         ragTop = 0; for (int i = 0; i < RagN; i++) ragTop = MathF.Max(ragTop, ragP[i].Y);      // (nothing of him goes higher than his head was)
     }
@@ -82,6 +82,8 @@ public abstract partial class Fighter
         var shift = U.Flat(Pos - ragPos);
         if (shift.LengthSquared() > 1e-10f) { for (int i = 0; i < RagN; i++) ragP[i] += shift; if (shift.Length() > 0.02f) { ragAsleep = false; ragStill = 0; } }
         ragPos = Pos;
+        // a foot set down against him, someone falling on him: he is moved by it
+        if (ragAsleep && dt > 0 && RagTouched()) { ragAsleep = false; ragStill = 0; ragAge = MathF.Min(ragAge, 3f); }
         if (ragAsleep || dt <= 0) return false;
         ragAge += dt;
         // the men lying here already
@@ -95,7 +97,7 @@ public abstract partial class Fighter
             float air = MathF.Exp(-0.4f * h);
             for (int i = 0; i < RagN; i++) { ragQ[i] = ragP[i]; ragV[i] = ragV[i] * air + new Vector3(0, -Phys.G * h, 0); ragP[i] += ragV[i] * h; }
             float ke = 0; for (int i = 0; i < RagN; i++) ke += ragM[i] * ragV[i].LengthSquared();
-            for (int it = 0; it < 10; it++) RagSolve(k, floor);
+            for (int it = 0; it < 10; it++) { ragDeep = 0; RagSolve(k, floor); }
             for (int i = 0; i < RagN; i++)
             {   // (pushed out of a crowd he goes no faster than he could have fallen; the rest in the next steps)
                 var mv = ragP[i] - ragQ[i]; float ml = mv.Length(); if (ml > 6f * h) ragP[i] = ragQ[i] + mv * (6f * h / ml);
@@ -133,7 +135,8 @@ public abstract partial class Fighter
         near.Clear();
         float e = 0, m0 = 0; for (int i = 0; i < RagN; i++) { e += ragM[i] * ragV[i].LengthSquared(); m0 += ragM[i]; }
         ragStill = MathF.Sqrt(e / m0) < 0.10f ? ragStill + dt : 0;
-        if (ragStill > 0.35f || ragAge > 5f && ragLanded) { ragAsleep = true; for (int i = 0; i < RagN; i++) ragV[i] = Vector3.Zero; }
+        // (not at rest while he is still in someone: they shift until they lie on and beside each other)
+        if (ragStill > 0.35f && (ragDeep < 0.012f * k || ragAge > 6f) || ragAge > 8f && ragLanded) { ragAsleep = true; for (int i = 0; i < RagN; i++) ragV[i] = Vector3.Zero; }
         if (EngineLog.On || RagTrace)
         {
             float st = 0; foreach (var (a, b) in ragBones) st = MathF.Max(st, MathF.Abs((ragP[a] - ragP[b]).Length() / (ragLen[a, b] * k) - 1)); RagWorstStretch = MathF.Max(RagWorstStretch, st);
@@ -149,6 +152,22 @@ public abstract partial class Fighter
             return true;
         }
         return false;
+    }
+
+    bool RagTouched()
+    {
+        near.Clear();
+        foreach (var o in Game.I.Fighters)
+            if (o != this && !o.Removed && o.HasBones && !(o.Limp && o.ragAsleep) && o.State is not (FState.Falling or FState.Grabbed) && U.FlatDist(o.Pos, Pos) < 1.9f * MathF.Max(o.Scale, Scale)) Rig.FightShapes(o.Bones, o.Scale, near);
+        bool hit = false;
+        for (int n = 0; n < near.Count && !hit; n++)
+        {
+            var sh = near[n]; if (sh.C.Y - Pos.Y > 0.75f * Scale) continue;
+            for (int i = 0; i < RagN && !hit; i++) hit = Rig.Inside(sh, ragP[i], ragR[i] * Scale, out _) > 0.015f * Scale;
+            foreach (var (a, b, t, r) in ragMid) if (!hit) hit = Rig.Inside(sh, ragP[a] + (ragP[b] - ragP[a]) * t, r * Scale, out _) > 0.015f * Scale;
+        }
+        near.Clear();
+        return hit;
     }
 
     void RagPair(int a, int b, float rest, bool min, bool max)
@@ -220,9 +239,10 @@ public abstract partial class Fighter
             foreach (var sh in near)
             {
                 float pen = Rig.Inside(sh, p, r, out var o); if (pen <= 0) continue;
+                ragDeep = MathF.Max(ragDeep, pen);
                 // (a man lands on another man, he is not shot out from under him: mostly upwards)
                 if (o.Y < 0.3f && sh.C.Y - floor < 0.3f * k) o = Vector3.Normalize(new Vector3(o.X, 0.5f, o.Z));
-                p += o * MathF.Min(pen, 0.02f * k);
+                p += o * MathF.Min(pen, ragLanded ? 0.0008f * k : 0.004f * k);
             }
             ragP[i] = p;
         }
@@ -234,8 +254,9 @@ public abstract partial class Fighter
                 foreach (var sh in near)
                 {
                     float pen = Rig.Inside(sh, p, rr * k, out var o); if (pen <= 0) continue;
+                    ragDeep = MathF.Max(ragDeep, pen);
                     if (o.Y < 0.3f && sh.C.Y - floor < 0.3f * k) o = Vector3.Normalize(new Vector3(o.X, 0.5f, o.Z));
-                    push += o * MathF.Min(pen, 0.02f * k); p += o * MathF.Min(pen, 0.02f * k);
+                    push += o * MathF.Min(pen, ragLanded ? 0.0008f * k : 0.004f * k); p += o * MathF.Min(pen, ragLanded ? 0.0008f * k : 0.004f * k);
                 }
                 float ta = Math.Clamp(1 - t, 0, 1), tb = MathF.Min(t, 1), q = ta * ta + tb * tb;
                 ragP[a] += push * (ta / q); ragP[b] += push * (tb / q);

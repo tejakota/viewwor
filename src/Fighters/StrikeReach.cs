@@ -437,6 +437,9 @@ public partial class Fighter
         var vpar = a * Vector3.Dot(v, a); var vperp = v - vpar; var avp = Vector3.Cross(a, vperp);
         float c0 = Vector3.Dot(es, vpar), c1 = Vector3.Dot(es, vperp), c2 = Vector3.Dot(es, avp);
         float lo = MathF.Abs(es.Length() - v.Length()) + 0.01f, hi = es.Length() + v.Length() - 0.002f;
+        // (a leg led by its foot folds to some 135 degrees, no further: at the end of the knee's range the two ways to
+        // fold it meet, and a kick jammed against a man flickered between them)
+        if (Phys.On && Phys.LimbGuard && mid is Skin.LShin or Skin.RShin) lo = MathF.Max(lo, MathF.Min(0.32f, v.Length() + es.Length() - 0.1f));
         float dist = Math.Clamp((P - S).Length(), lo, hi);
         float K = (dist * dist - es.LengthSquared() - v.LengthSquared()) / 2 - c0;
         float amp = MathF.Sqrt(c1 * c1 + c2 * c2), d = 0;

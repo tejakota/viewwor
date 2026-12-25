@@ -13,6 +13,17 @@ public abstract partial class Fighter
     /// <summary>How many times he has stepped over a man on the floor.</summary>
     public int SteppedOver;
     Vector3 overDir; float overNear, overFar, overTop, overT, overV, overW; int overLead = -1;
+    Vector3 roundDir; float roundT = -9;
+    /// <summary>Which way round a man on the floor: along t (positive) or against it. Once he has set off one way he
+    /// keeps to it while he is at it - chosen anew at each step he went left, right, left, on the spot.</summary>
+    public float RoundWay(Vector3 t, float want)
+    {
+        float s = want < 0 ? -1 : 1;
+        if (Time - roundT < 0.6f && roundDir != Vector3.Zero) { float d = Vector3.Dot(roundDir, t); if (MathF.Abs(d) > 0.05f) s = d < 0 ? -1 : 1; }
+        RoundTaken(t * s);
+        return s;
+    }
+    public void RoundTaken(Vector3 dir) { roundDir = dir; roundT = Time; }
     float Along(Vector3 p) => p.X * overDir.X + p.Z * overDir.Z;
     static readonly bool Trace = Environment.GetEnvironmentVariable("LB_OVERTRACE") == "1";
     bool OverActive => Over != null && State is FState.Move or FState.Idle && Over != null;
@@ -29,6 +40,7 @@ public abstract partial class Fighter
     Vector3 OverVelocity(Vector3 want, float dt)
     {
         if (Over == null) return want;
+        if (State is FState.Fall or FState.Down or FState.KO or FState.GetUp or FState.Grabbed or FState.Falling) { Over = null; return want; }
         float s = Along(Pos);
         var off = U.Flat(Over.Pos - Pos);
         if (Over.State is not (FState.Down or FState.KO) || Over.Removed || s < overNear - 1.6f * Scale || off.Length() > 2.6f * Scale || overT > 3.5f) { Over = null; return want; }

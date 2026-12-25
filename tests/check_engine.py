@@ -136,7 +136,7 @@ def fights():
         c.limit(f"{where}: leg shakes per fighter-second", num(r"leg shake ([\d.]+) per fighter-second", log), most=1.8)
         c.limit(f"{where}: neither foot on the floor, at under 2 m/s", num(r"of the floor in ([\d.]+)% of steps", log), most=14, unit=" %")
         c.limit(f"{where}: an arm or leg over 3 cm inside another man", num(r"standing body in ([\d.]+)% of frames", log), most=5, unit=" % of frames")
-        c.limit(f"{where}: any parts over 6 cm into each other", num(r"bodies deeper: ([\d.]+)% of frames", log), most=12, unit=" % of frames")
+        c.limit(f"{where}: any parts over 10 cm into each other", num(r"more than 6 cm, ([\d.]+)% more than 10 cm", log), most=6, unit=" % of frames")
         over = [float(x) for x in re.findall(r"([\d.]+)% of steps above the limit", "\n".join(l for l in log.splitlines() if "peak=" in l))]
         c.limit(f"{where}: a blow drawn faster than a limb moves", max(over) if over else None, most=3, unit=" % of steps")
         c.limit(f"{where}: a limp man's bones stretched", num(r"limp bodies: \d+, bones stretched by at most ([\d.]+)%", log), most=20, unit=" %")

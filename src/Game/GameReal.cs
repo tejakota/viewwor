@@ -307,16 +307,18 @@ public partial class Game
                 f.BeginStepOver(d, dir, near, far, top, MathF.Max(v, now));
                 return want;
             }
+            float way = f.RoundWay(side, Vector3.Dot(side, f.Vel) < 0 ? -1 : 1);
             // too wide here (across his spread arms): he bears toward the nearest place where he can be stepped over
             for (float o = 0.12f; o <= 0.85f * k; o += 0.12f)
                 for (int sg = -1; sg <= 1; sg += 2)
                 {
-                    float off = o * (Vector3.Dot(side, f.Vel) < 0 ? -sg : sg);
+                    float off = o * sg * way;
                     var (n2, _, c2) = Line(off);
                     if (!c2) continue;
                     if (OverTrace) Console.WriteLine($"OVER? t={FightTime:0.000} {f.Name} near={near:0.00} far={far:0.00}: bears {off:0.00}");
                     // (short of him he goes sideways only as far as it takes, and not on into him)
                     float ahead = MathF.Max(0, near - 0.36f * k);
+                    f.RoundTaken(side * MathF.Sign(off));
                     var w = dir * ahead + side * (off + MathF.Sign(off) * 0.08f);
                     return w.LengthSquared() > 1e-4f ? Vector3.Normalize(w) * v : want;
                 }
@@ -334,6 +336,7 @@ public partial class Game
         if (f.State == FState.Attack && f.Atk != null && f.Atk.OnlyDowned) return want;
         var p = f.Pos; p.Y = 0;
         if (FloorDepth(f, p, (0.27f + 0.07f) * f.Scale, out var n) <= 0) return want;
+        float asked = want.Length();
         float into = -Vector3.Dot(want, n);
         if (into <= 0) return want;
         want += n * into;
@@ -342,8 +345,10 @@ public partial class Game
             var t = new Vector3(-n.Z, 0, n.X);
             var goal = f.LockTarget != null ? U.Flat(f.LockTarget.Pos - f.Pos) : Hero != null ? U.Flat(Hero.Pos - f.Pos) : t;
             float side = Vector3.Dot(t, goal);
-            if (MathF.Abs(side) < 0.15f) side = Vector3.Dot(t, f.Vel) != 0 ? Vector3.Dot(t, f.Vel) : (f.GetHashCode() & 1) == 0 ? 1 : -1;
+            if (MathF.Abs(side) < 0.15f) side = Vector3.Dot(t, f.Vel) != 0 ? Vector3.Dot(t, f.Vel) : (f.Id & 1) == 0 ? 1 : -1;
+            side = f.RoundWay(t, side);
             want += t * MathF.Sign(side) * into * 0.9f;
+            if (want.Length() > asked) want *= asked / want.Length();
         }
         return want;
     }
@@ -356,6 +361,7 @@ public partial class Game
         float into = -Vector3.Dot(v, n);
         if (into <= 0) return;
         float inVel = -Vector3.Dot(u.Vel, n);
+        float v0sq = u.Vel.LengthSquared();
         if (inVel > 0)
         {
             u.Vel += n * inVel;
@@ -364,8 +370,11 @@ public partial class Game
                 var t = new Vector3(-n.Z, 0, n.X);
                 var goal = u.LockTarget != null ? U.Flat(u.LockTarget.Pos - u.Pos) : Hero != null ? U.Flat(Hero.Pos - u.Pos) : t;
                 float side = Vector3.Dot(t, goal);
-                if (MathF.Abs(side) < 0.15f) side = Vector3.Dot(t, u.Vel) != 0 ? Vector3.Dot(t, u.Vel) : (u.GetHashCode() & 1) == 0 ? 1 : -1;
+                if (MathF.Abs(side) < 0.15f) side = Vector3.Dot(t, u.Vel) != 0 ? Vector3.Dot(t, u.Vel) : (u.Id & 1) == 0 ? 1 : -1;
+                side = u.RoundWay(t, side);
                 u.Vel += t * MathF.Sign(side) * inVel * 0.9f;
+                // (turned along him, not sped up: in the corner between two of his limbs it added up to 9 m/s)
+                float now = u.Vel.Length(), had = MathF.Sqrt(v0sq); if (now > had) u.Vel *= had / now;
             }
         }
         float inKnock = -Vector3.Dot(u.Knock, n);

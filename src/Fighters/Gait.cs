@@ -94,14 +94,17 @@ public static class Gait
         float fwd = Vector3.Dot(vel, f.Fwd), side = Vector3.Dot(vel, f.Rt);
         float move = Smooth(0.08f, 0.7f, v);
         float turn = f.TurnRate;
+        // guard footwork or a run - and once the one or the other, that until it is clearly not (a man going at 37
+        // degrees to the way he faces was the one and the other in turn, step by step)
+        bool boxerRun = combat && (Phys.On && f.GuardRuns ? fwd > 0.85f * Fighter.GuardRunFrom && fwd > 0.68f * vel.Length() : fwd > Fighter.GuardRunFrom && fwd > (Phys.On ? 0.84f : 0.8f) * vel.Length());
+        f.GuardRuns = boxerRun;
 
-        f.GaitMode = move < 0.02f ? "idle" : combat && !(combat && fwd > Fighter.GuardRunFrom && fwd > 0.8f * vel.Length()) ? $"strafe v={v:0.0} fwd={fwd:0.0} side={side:0.0} clip={(stance.C != null)}" : $"run v={v:0.0}";
-        f.GuardFootwork = move < 0.02f || (combat && !(combat && fwd > Fighter.GuardRunFrom && fwd > 0.8f * vel.Length()));
+        f.GaitMode = move < 0.02f ? "idle" : combat && !boxerRun ? $"strafe v={v:0.0} fwd={fwd:0.0} side={side:0.0} clip={(stance.C != null)}" : $"run v={v:0.0}";
+        f.GuardFootwork = move < 0.02f || (combat && !boxerRun);
         if (move < 0.02f)
             return Idle(f, stance, combat, time, turn);
 
         // running forward in a fight: footwork gives way to a real run with the guard held up
-        bool boxerRun = combat && fwd > Fighter.GuardRunFrom && fwd > 0.8f * vel.Length();
         if (combat && !boxerRun) return Strafe(f, stance, v, fwd, side, move, turn);
         return Run(f, stance, v, move, turn, combat);
     }
@@ -258,7 +261,7 @@ public static class Gait
     static Pose Idle(Fighter f, Pose stance, bool combat, float time, float turn)
     {
         var p = stance;
-        float seed = f.Look.GetHashCode() % 100 * 0.37f;
+        float seed = (f.Id * 37) % 100 * 0.37f;
         if (!combat)
         {
             // weight shifts from foot to foot, the gaze wanders

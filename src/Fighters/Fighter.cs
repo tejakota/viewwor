@@ -22,6 +22,9 @@ public abstract partial class Fighter
     /// what a body leans into - not how fast the body itself is turning (TurnRate), which can spin on the spot.</summary>
     public float PathTurn;
     float prevFacing; Vector3 prevVel; int stepIndex;
+    /// <summary>A number of his own, in the order men are made: what varies from man to man varies the same way in every
+    /// run of a seeded fight (an object's hash code does not).</summary>
+    public readonly int Id = ++made; static int made;
     bool turnKnown; Vector3 turnPos;
     protected virtual float Accel => 11f;
     protected virtual float Decel => 15f;
@@ -314,6 +317,7 @@ public abstract partial class Fighter
     public void StartFall(Vector3 dir, float speed)
     {
         fallFrom = Pose;
+        Over = null;
         BeginFall(dir, speed);
         SetState(FState.Fall);
         if (Held != null) Game.I.DropHeld(this);

@@ -504,7 +504,7 @@ public static class KitFace
         }
         if (f.State is not (FState.Down or FState.KO))
         {   // blinking, at each fighter's own rhythm
-            float period = 2.6f + (f.GetHashCode() & 7) * 0.35f, ph = (f.Time + (f.GetHashCode() & 15) * 0.4f) % period;
+            float period = 2.6f + (f.Id & 7) * 0.35f, ph = (f.Time + (f.Id & 15) * 0.4f) % period;
             if (ph < 0.14f) Both(Blink, MathF.Max(t[Blink], 1 - MathF.Abs(ph - 0.07f) / 0.07f));
         }
         float k = 1 - MathF.Exp(-dt * 14f);
