@@ -97,9 +97,17 @@ public abstract partial class Fighter
             float ke = 0; for (int i = 0; i < RagN; i++) ke += ragM[i] * ragV[i].LengthSquared();
             for (int it = 0; it < 10; it++) RagSolve(k, floor);
             for (int i = 0; i < RagN; i++)
-            {
-                // (pushed out of a crowd he goes no faster than he could have fallen; the rest in the next steps)
+            {   // (pushed out of a crowd he goes no faster than he could have fallen; the rest in the next steps)
                 var mv = ragP[i] - ragQ[i]; float ml = mv.Length(); if (ml > 6f * h) ragP[i] = ragQ[i] + mv * (6f * h / ml);
+            }
+            // (the bones have the last word: whatever has hold of him, he is not pulled longer)
+            for (int it = 0; it < 12; it++)
+            {
+                foreach (var (a, b) in ragBones) RagPair(a, b, ragLen[a, b] * k, true, true);
+                for (int i = 0; i < RagN; i++) ragP[i].Y = MathF.Max(ragP[i].Y, floor + ragR[i] * k);
+            }
+            for (int i = 0; i < RagN; i++)
+            {
                 ragV[i] = (ragP[i] - ragQ[i]) / h;
                 float sp = ragV[i].Length(); if (sp > 9f) ragV[i] *= 9f / sp;
                 if (ragP[i].Y > ragTop + 0.02f) { ragP[i].Y = ragTop + 0.02f; ragV[i].Y = MathF.Min(0, ragV[i].Y); }

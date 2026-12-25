@@ -70,16 +70,16 @@ each number is taken.
 | Ten blows on a standing man: gap between fist or foot and skin when the blow is counted, mean / worst | 12.0 / 24.8 cm | 1.2 / 4.3 cm |
 | Running into a standing man at 6.3 m/s | nothing happens: runner 6.3 m/s, he 0 | both at 2.9 m/s, he stumbles |
 | Walking across a man on the floor | walks through him | steps over him where he can, goes round where he cannot |
-| Autoplayed fights (18 of them): feet sliding | 48.0 % | 0.5 % |
-| ... leg shakes per fighter per second | 3.19 | 0.51 |
-| ... blows counted with the limb still short of the skin | 49 of 245 | 1 of 544 |
+| Autoplayed fights (24 of them): feet sliding | 48.0 % | 0.5 % |
+| ... leg shakes per fighter per second | 3.19 | 0.59 |
+| ... blows counted with the limb still short of the skin | 49 of 245 | 2 of 726 |
 | ... furthest a body is moved in a single step | 97.0 cm | 12.7 cm |
-| ... a limb more than 3 cm under another man's skin, of frames | under 0.1 % | 0.8 % |
+| ... a limb more than 3 cm under another man's skin, of frames | under 0.1 % | 0.9 % |
 
 ### What it does not do, and what is untested
 
 - Zero is not reached in a crowded fight: feet slide in 0.5 % of steps, a leg flutters about once in two seconds per
-  fighter, and in about 5 % of frames some two parts of two men are more than 6 cm into each other for a step or
+  fighter, and in about 6 % of frames some two parts of two men are more than 6 cm into each other for a step or
   two (`docs/PHYSICS.md` has the numbers and how they are counted).
 - Limp bodies are for men knocked out. A man knocked down who will get up falls as a conscious man does.
 - **Nothing was run on a phone or on a real graphics card during this work** - only in software. The Android

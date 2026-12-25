@@ -139,7 +139,7 @@ def fights():
         c.limit(f"{where}: any parts over 6 cm into each other", num(r"bodies deeper: ([\d.]+)% of frames", log), most=12, unit=" % of frames")
         over = [float(x) for x in re.findall(r"([\d.]+)% of steps above the limit", "\n".join(l for l in log.splitlines() if "peak=" in l))]
         c.limit(f"{where}: a blow drawn faster than a limb moves", max(over) if over else None, most=3, unit=" % of steps")
-        c.limit(f"{where}: a limp man's bones stretched", num(r"limp bodies: \d+, bones stretched by at most ([\d.]+)%", log), most=35, unit=" %")
+        c.limit(f"{where}: a limp man's bones stretched", num(r"limp bodies: \d+, bones stretched by at most ([\d.]+)%", log), most=20, unit=" %")
         jumps = [float(x) for x in re.findall(r"jump= *([\d.]+)", log)]
         c.limit(f"{where}: furthest a body is moved in one step", max(jumps) if jumps else None, most=30, unit=" cm")
         c.limit(f"{where}: blows landed", num(r"blows total: (\d+) landed", log), least=5)

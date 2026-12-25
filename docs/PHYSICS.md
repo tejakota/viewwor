@@ -101,25 +101,25 @@ scripted scenes anyone can rerun: `./run lab <name>`, `./run fight <arena> <seco
 
 ### Autoplayed fights (school yard and warehouse, seeds 11-13, 40 s each)
 
-A fight cannot be repeated across builds, so "before" is the average of six fights and "now" the average of three
-sets of six on the last three builds. Knock-outs in the three sets were 39, 36 and 26: that is how much six fights vary.
+A fight cannot be repeated across builds, so "before" is the average of six fights and "now" the average of four
+sets of six on the last four builds. Knock-outs in the four sets were 39, 36, 26 and 37: that is how much six fights vary.
 
 | per six fights | before | now |
 |---|---|---|
 | Feet sliding, of the steps a foot is on the floor | 48.0 % | 0.5 % |
-| Slid per fighter per second | 116.5 cm | 1.9 cm |
-| Leg shakes per fighter per second | 3.19 | 0.51 |
+| Slid per fighter per second | 116.5 cm | 2.0 cm |
+| Leg shakes per fighter per second | 3.19 | 0.59 |
 | Neither foot near the floor at under 2 m/s, of steps | 2.8 % | 5.0 % |
-| Blows counted | 245 | 181 |
-| ... of them with the limb still short of the skin | 49 | 0.3 |
-| ... gap to the skin when counted, mean / worst | 8.5 / 33.3 cm | 1.2 / 9.6 cm |
+| Blows counted | 245 | 182 |
+| ... of them with the limb still short of the skin | 49 | 0.5 |
+| ... gap to the skin when counted, mean / worst | 8.5 / 33.3 cm | 1.3 / 14.0 cm |
 | Blows that missed a man still in front | 30 | 31 |
-| Knock-outs | 36 | 34 |
+| Knock-outs | 36 | 35 |
 | Striking limb faster than the limit, of its steps: hero / others | 22.6 % / 12.8 % | under 0.1 % / 0 % |
 | Body accelerating harder than its grip allows, of steps | 12.9 % | 6.9 % |
-| Furthest a body is moved in one step | 97.0 cm | 12.7 cm |
-| A limb more than 3 cm under another standing man's skin, of frames | under 0.1 % | 0.8 % |
-| Any two parts of two men (standing, falling or lying) more than 6 cm into each other, of frames | 0.1 % | 5.3 % |
+| Furthest a body is moved in one step (now: the last two sets; 24.8 cm in an earlier one, a limp body, since capped) | 97.0 cm | 12.7 cm |
+| A limb more than 3 cm under another standing man's skin, of frames | under 0.1 % | 0.9 % |
+| Any two parts of two men (standing, falling or lying) more than 6 cm into each other, of frames | 0.1 % | 5.6 % |
 
 How a slide is counted changed with this version: a foot that was in the air a step ago and is on the floor now has
 landed, and that step is no longer a slide. The same rule is used for both columns. Counted the old way
