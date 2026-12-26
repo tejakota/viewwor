@@ -35,6 +35,12 @@ public unsafe class KitModel
     public string[] Joints; public Vector3[] JointPos; public int[] JointParent; public string[] Shapes = Array.Empty<string>();
     public int Triangles;
 
+    // the file's own node tree and animations (played as they are by games that are not fights: Viewwor.Trail)
+    public float Unit = 1;                 // what the file was scaled by to bring its hips a metre up
+    public Matrix4x4[] Ibm;                // per joint: from the (scaled) mesh to the joint's own frame, in the file's units
+    public int[] JointNode, NodeParent; public Vector3[] NodeT, NodeS; public Quaternion[] NodeR; public string[] NodeName;
+    public readonly Dictionary<string, KitAnim> Anims = new();
+
     // material kinds, as the shader knows them
     public const int Cloth = 0, SkinK = 1, HairK = 2, Eye = 3, Mouth = 4, Lash = 5, Brow = 6, Shoe = 7;
     static int KindOf(string m) => m switch { "Skin" => SkinK, "HairLocks" or "Hair" => HairK, "Eyes" => Eye, "Teeth" or "Tongue" => Mouth, "Lashes" => Lash, "Brows" => Brow, "Shoes" => Shoe, _ => Cloth };
@@ -148,6 +154,57 @@ public unsafe class KitModel
         // game's own skeleton is laid out at - the Look then scales it to the character's height like any other)
         float unit = 1; { int hj = Array.IndexOf(Joints, "Hips"); if (hj < 0) throw new InvalidDataException("no hips joint found (joint names: " + string.Join(", ", Joints.Take(10)) + " ...) - see docs/GAMES.md for the names understood"); float hy = JointPos[hj].Y; if (hy > 1e-4f && (hy < 0.7f || hy > 1.25f)) unit = 0.98f / hy; }
         if (unit != 1) for (int k = 0; k < JointPos.Length; k++) JointPos[k] *= unit;
+        Unit = unit; JointNode = jn;
+        {
+            int nn = nodes.GetArrayLength();
+            NodeParent = new int[nn]; NodeT = new Vector3[nn]; NodeS = new Vector3[nn]; NodeR = new Quaternion[nn]; NodeName = new string[nn];
+            Array.Fill(NodeParent, -1);
+            for (int i = 0; i < nn; i++)
+            {
+                var nd = nodes[i]; NodeS[i] = Vector3.One; NodeR[i] = Quaternion.Identity;
+                NodeName[i] = nd.TryGetProperty("name", out var nme2) ? nme2.GetString() ?? "" : "";
+                if (nd.TryGetProperty("matrix", out var mx))
+                {
+                    var f = mx.EnumerateArray().Select(e => e.GetSingle()).ToArray();
+                    var m4 = new Matrix4x4(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15]);
+                    Matrix4x4.Decompose(m4, out NodeS[i], out NodeR[i], out NodeT[i]);
+                }
+                if (nd.TryGetProperty("translation", out var tr)) NodeT[i] = new Vector3(tr[0].GetSingle(), tr[1].GetSingle(), tr[2].GetSingle());
+                if (nd.TryGetProperty("rotation", out var ro)) NodeR[i] = new Quaternion(ro[0].GetSingle(), ro[1].GetSingle(), ro[2].GetSingle(), ro[3].GetSingle());
+                if (nd.TryGetProperty("scale", out var sc)) NodeS[i] = new Vector3(sc[0].GetSingle(), sc[1].GetSingle(), sc[2].GetSingle());
+                if (nd.TryGetProperty("children", out var chs)) foreach (var c in chs.EnumerateArray()) NodeParent[c.GetInt32()] = i;
+            }
+            Ibm = new Matrix4x4[jn.Length];
+            for (int k = 0; k < jn.Length; k++)
+                Ibm[k] = Matrix4x4.CreateScale(1f / unit) * new Matrix4x4(ibm[k * 16], ibm[k * 16 + 1], ibm[k * 16 + 2], ibm[k * 16 + 3], ibm[k * 16 + 4], ibm[k * 16 + 5], ibm[k * 16 + 6], ibm[k * 16 + 7],
+                    ibm[k * 16 + 8], ibm[k * 16 + 9], ibm[k * 16 + 10], ibm[k * 16 + 11], ibm[k * 16 + 12], ibm[k * 16 + 13], ibm[k * 16 + 14], ibm[k * 16 + 15]);
+            if (J.TryGetProperty("animations", out var ans))
+                foreach (var an in ans.EnumerateArray())
+                {
+                    var ka = new KitAnim { Name = an.TryGetProperty("name", out var ann) ? ann.GetString() ?? "" : "" };
+                    var smp = an.GetProperty("samplers");
+                    foreach (var ch in an.GetProperty("channels").EnumerateArray())
+                    {
+                        var tg = ch.GetProperty("target"); if (!tg.TryGetProperty("node", out var tn)) continue;
+                        string path = tg.GetProperty("path").GetString(); int pi = path == "translation" ? 0 : path == "rotation" ? 1 : path == "scale" ? 2 : -1;
+                        if (pi < 0) continue;
+                        var sm = smp[ch.GetProperty("sampler").GetInt32()];
+                        string interp = sm.TryGetProperty("interpolation", out var ip) ? ip.GetString() : "LINEAR";
+                        int w = pi == 1 ? 4 : 3;
+                        var times = Floats(sm.GetProperty("input").GetInt32(), 1); var vals = Floats(sm.GetProperty("output").GetInt32(), w);
+                        if (interp == "CUBICSPLINE")
+                        {   // (in-tangent, value, out-tangent per key: the values are used, joined by straight lines)
+                            var v2 = new float[times.Length * w];
+                            for (int k = 0; k < times.Length; k++) Array.Copy(vals, (k * 3 + 1) * w, v2, k * w, w);
+                            vals = v2;
+                        }
+                        if (times.Length == 0) continue;
+                        ka.Chans.Add(new KitAnim.Chan { Node = tn.GetInt32(), Path = pi, Times = times, Vals = vals, Step = interp == "STEP" });
+                        ka.Length = MathF.Max(ka.Length, times[^1]);
+                    }
+                    if (ka.Chans.Count > 0) Anims[ka.Name] = ka;
+                }
+        }
         // textures, decoded once each
         var texCache = new Dictionary<int, (Texture2D t, Vector3 avg)>();
         (Texture2D t, Vector3 avg) Tex(JsonElement parent, string prop)
@@ -277,7 +334,7 @@ public unsafe class KitChar
     /// <summary>Draw kit characters where a Look names one (--kit on the command line, or LB_KIT=1).</summary>
     public static bool Enabled = Environment.GetEnvironmentVariable("LB_KIT") == "1";
     public static Shader Shader, DepthShader;
-    const int MaxJoints = 64;
+    const int MaxJoints = 80;
     static bool ready;
     /// <summary>Test view (LB_KITVIEW=9): the main pass drawn with the shadow-pass shader, to see its skinning.</summary>
     static readonly bool depthView = Environment.GetEnvironmentVariable("LB_KITVIEW") == "9";
@@ -434,6 +491,39 @@ public unsafe class KitChar
     static Matrix4x4 Inv(Matrix4x4 m) { Matrix4x4.Invert(m, out var r); return r; }
     static Vector3 C(Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
 
+    /// <summary>Draws a model in a pose of its own skeleton (Viewwor.Trail: the file's own animations): one matrix per
+    /// joint, from the mesh as loaded to the world.</summary>
+    public static void DrawPose(KitModel model, Matrix4x4[] skin, Vector3 head, float flash = 0)
+    {
+        Init();
+        int J = Math.Min(model.Joints.Length, MaxJoints);
+        for (int j = 0; j < J; j++)
+        {
+            var m = skin[j];
+            pack[j * 3] = new Vector4(m.M11, m.M21, m.M31, m.M41); pack[j * 3 + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42); pack[j * 3 + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
+        }
+        model.SetFace(neutral);
+        bool depth = Gfx.InShadowPass; var sh = depth ? DepthShader : Shader;
+        SetShaderValueV(sh, depth ? lDBones : lBones, pack, ShaderUniformDataType.Vec4, J * 3);
+        if (!depth) { SetShaderValue(Shader, lFlash, flash, ShaderUniformDataType.Float); SetShaderValue(Shader, lHead, head, ShaderUniformDataType.Vec3); }
+        foreach (var p in model.Parts)
+        {
+            var mat = p.Mat; mat.Shader = sh;
+            if (depth) SetShaderValue(DepthShader, lDKind, p.Kind, ShaderUniformDataType.Int);
+            else
+            {
+                SetShaderValue(Shader, lKind, p.Kind, ShaderUniformDataType.Int);
+                SetShaderValue(Shader, lHasNrm, p.HasNrm ? 1 : 0, ShaderUniformDataType.Int); SetShaderValue(Shader, lHasOrm, p.HasOrm ? 1 : 0, ShaderUniformDataType.Int);
+                float lum = MathF.Max(0.04f, p.Avg.X * 0.3f + p.Avg.Y * 0.59f + p.Avg.Z * 0.11f);
+                SetShaderValue(Shader, lTintMode, 0, ShaderUniformDataType.Int); SetShaderValue(Shader, lTint, Vector3.One, ShaderUniformDataType.Vec3);
+                SetShaderValue(Shader, lAvgCol, p.Avg, ShaderUniformDataType.Vec3); SetShaderValue(Shader, lAvgLum, lum, ShaderUniformDataType.Float);
+            }
+            Rlgl.DisableBackfaceCulling();
+            DrawMesh(p.Mesh, mat, Matrix4x4.Identity);
+            Rlgl.EnableBackfaceCulling();
+        }
+    }
+
     /// <summary>Draws the character for the game's bone frames (world space), in the current pass.</summary>
     public void Draw(Matrix4x4[] world, float flash)
     {
@@ -473,6 +563,13 @@ public unsafe class KitChar
             if (p.TwoSided) Rlgl.EnableBackfaceCulling();
         }
     }
+}
+
+/// <summary>One animation of a model file: for each animated node, keys of its translation, rotation or scale.</summary>
+public sealed class KitAnim
+{
+    public sealed class Chan { public int Node, Path; public float[] Times, Vals; public bool Step; }
+    public string Name = ""; public float Length; public readonly List<Chan> Chans = new();
 }
 
 /// <summary>What a fighter's face is doing, as weights for the kit's face shapes.</summary>
@@ -525,7 +622,7 @@ in vec3 vertexNormal;
 in vec2 vertexTexCoord;
 in vec4 vertexColor;        // four joint numbers (0..255 as 0..1)
 in vec4 vertexTangent;      // their four weights
-uniform vec4 bones[192];    // three rows of each joint's matrix
+uniform vec4 bones[240];    // three rows of each joint's matrix
 uniform mat4 mvp;
 vec3 skin(vec4 p)
 {

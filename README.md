@@ -12,6 +12,9 @@ motion, the physics, the opponents, the camera and the screens.
 Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download). `./run` is a bash script (Linux, macOS, Git Bash or
 WSL on Windows); without bash: `dotnet run -c Release -- --game games/starter`.
 
+Two kinds of game run on it: fights (the default; docs/GAMES.md) and side-on stealth-puzzle games made of chapter
+files, with a model file's own animations played as they are (`"kind": "trail"`; **docs/TRAIL.md**).
+
 ## A game from models
 
 ```jsonc

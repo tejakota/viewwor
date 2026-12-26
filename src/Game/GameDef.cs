@@ -29,6 +29,8 @@ public static class GameDef
     /// <summary>The game's folder (null: the built-in game).</summary>
     public static string Dir;
     public static string Title = "LAST BELL";
+    /// <summary>What kind of game the folder is: "fight" (the default) or "trail" (docs/TRAIL.md).</summary>
+    public static string Kind = "fight";
     public static bool Active => Dir != null;
     public static bool HasModels;
     sealed class Part { public string Name, Model; }
@@ -59,6 +61,8 @@ public static class GameDef
         var J = doc.RootElement;
         Dir = dir;
         Title = Str(J, "title") ?? Title;
+        Kind = Str(J, "kind") ?? "fight";
+        if (Kind == "trail") return;      // a side-on stealth game (Viewwor.Trail): its chapters are its own files
         string Model(string rel)
         {
             if (rel == null) return null;

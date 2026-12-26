@@ -95,6 +95,7 @@ public static class Program
             CloseWindow();
             return;
         }
+        if (GameDef.Kind == "trail") { Trail.TrailGame.Run(GameDef.Dir, args); CloseWindow(); return; }
         new Game().Run(args);
         CloseWindow();
     }
