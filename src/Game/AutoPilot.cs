@@ -214,6 +214,7 @@ public class AutoPilot
             MotionLog.Close();
             log.Add("free gait calibration (per 0.5 m/s): stride " + string.Join(", ", Fighter.FreeStride.Select(x => x.ToString("0.00"))) + " | swing " + string.Join(", ", Fighter.FreeAmp.Select(x => x.ToString("0.00"))));
             log.Add($"planted feet: {Fighter.Plants} plants, {Fighter.Lifts} lifted by the animation, {Fighter.Steps} steps ({Fighter.StepsStretch} leg at full stretch, {Fighter.StepsTurn} turning, {Fighter.StepsTidy} tidying the stance); IK check: worst ankle error {Fighter.IKErr * 1000:0.0} mm");
+            log.Add($"placed by the game: {Fighter.PlacedSteps} steps");
             log.Add($"limb controller: largest difference between a limb's end as solved and as the skeleton had it {Fighter.GuardWorstError * 100:0.0} cm");
             if (OverlapLog) log.Add("overlapping parts (frames >3 cm): " + string.Join(", ", Game.OverlapParts.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}")));
             if (OverlapLog) log.Add($"bodies in crates / walls: {100f * solBody / MathF.Max(1, solN):0.0}% of frames more than 3 cm, deepest {solBodyW * 100:0.0} cm ({solBodyWho})");
@@ -374,7 +375,8 @@ public class AutoPilot
             if (GaitLog.On) GaitLog.Dump(log);
             if (OverlapLog && ovN > 0)
             {
-                log.Add($"limb controller: largest difference between a limb's end as solved and as the skeleton had it {Fighter.GuardWorstError * 100:0.0} cm");
+                log.Add($"placed by the game: {Fighter.PlacedSteps} steps");
+            log.Add($"limb controller: largest difference between a limb's end as solved and as the skeleton had it {Fighter.GuardWorstError * 100:0.0} cm");
                 if (Fighter.PlantLog != null) File.WriteAllLines("/tmp/planttrace.txt", Fighter.PlantTrace);
                 if (Game.PairCount.Count > 0) log.Add("pairs deeper than 6 cm (pair-frames): " + string.Join(", ", Game.PairCount.OrderByDescending(k => k.Value).Take(26).Select(k => $"{k.Key} {k.Value}")));
                 log.Add("overlapping parts (frames >3 cm): " + string.Join(", ", Game.OverlapParts.OrderByDescending(k => k.Value).Take(8).Select(k => $"{k.Key} {k.Value}")));

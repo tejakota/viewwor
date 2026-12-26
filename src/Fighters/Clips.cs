@@ -111,7 +111,7 @@ public sealed class Clip
 
 /// <summary>How an attack plays its clip: the game's startup / active / recovery windows are mapped onto the clip's
 /// own wind-up, contact and recovery (frames at 30 fps, measured in tools/blender/convert_clips.py).</summary>
-public enum Limb { Auto, LFist, RFist, LFoot, RFoot, LElbow, RElbow }
+public enum Limb { Auto, LFist, RFist, LFoot, RFoot, LElbow, RElbow, LKnee, RKnee }
 
 public sealed class ClipMove
 {
@@ -227,7 +227,8 @@ public static class Clips
         var fist = new Vector3(0, -0.085f, 0);         // knuckles, from the wrist along the closed hand
         var instep = new Vector3(0, -0.05f, 0.075f);   // middle of the foot, from the ankle
         var elbow = new Vector3(0, 0, -0.035f);        // point of the elbow, behind the joint
-        return new[] { default, P(Skin.LHand, fist), P(Skin.RHand, fist), P(Skin.LFoot, instep), P(Skin.RFoot, instep), P(Skin.LFore, elbow), P(Skin.RFore, elbow) };
+        var knee = new Vector3(0, 0, 0.045f);          // the kneecap, in front of the joint
+        return new[] { default, P(Skin.LHand, fist), P(Skin.RHand, fist), P(Skin.LFoot, instep), P(Skin.RFoot, instep), P(Skin.LFore, elbow), P(Skin.RFore, elbow), P(Skin.LShin, knee), P(Skin.RShin, knee) };
     }
 
     /// <summary>Contact velocity of a straight punch is ~78 % of its peak (lead straight: 5.56 vs 7.16 m/s,

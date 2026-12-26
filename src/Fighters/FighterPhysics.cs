@@ -310,6 +310,7 @@ public abstract partial class Fighter
         {
             Limb.LFist => (Skin.LHand, new Vector3(0, -0.085f, 0)), Limb.RFist => (Skin.RHand, new Vector3(0, -0.085f, 0)),
             Limb.LFoot => (Skin.LFoot, new Vector3(0, -0.05f, 0.075f)), Limb.RFoot => (Skin.RFoot, new Vector3(0, -0.05f, 0.075f)),
+            Limb.LKnee => (Skin.LShin, new Vector3(0, 0, 0.045f)), Limb.RKnee => (Skin.RShin, new Vector3(0, 0, 0.045f)),
             Limb.LElbow => (Skin.LFore, new Vector3(0, 0, -0.035f)), _ => (Skin.RFore, new Vector3(0, 0, -0.035f))
         };
         var hit = World(this, Vector3.Transform(off, bones[bone]));
@@ -378,7 +379,8 @@ public abstract partial class Fighter
             {
                 Limb.LFist => (Skin.LHand, new Vector3(0, -0.085f, 0)), Limb.RFist => (Skin.RHand, new Vector3(0, -0.085f, 0)),
                 Limb.LFoot => (Skin.LFoot, new Vector3(0, -0.05f, 0.075f)), Limb.RFoot => (Skin.RFoot, new Vector3(0, -0.05f, 0.075f)),
-                Limb.LElbow => (Skin.LFore, new Vector3(0, 0, -0.035f)), _ => (Skin.RFore, new Vector3(0, 0, -0.035f))
+                Limb.LKnee => (Skin.LShin, new Vector3(0, 0, 0.045f)), Limb.RKnee => (Skin.RShin, new Vector3(0, 0, 0.045f)),
+            Limb.LElbow => (Skin.LFore, new Vector3(0, 0, -0.035f)), _ => (Skin.RFore, new Vector3(0, 0, -0.035f))
             };
             limbR = (st.Limb is Limb.LFoot or Limb.RFoot ? 0.05f : 0.045f) * Scale;
         }

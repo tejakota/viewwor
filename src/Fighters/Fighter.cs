@@ -98,6 +98,7 @@ public abstract partial class Fighter
     // ------------------------------------------------------------------ simulation
     public virtual void Tick(float dt)
     {
+        NoticePlaced();
         tickFrom = Pos;
         Time += dt; StateT += dt;
         if (State != FState.Attack) ContactDist = 0;
@@ -162,7 +163,7 @@ public abstract partial class Fighter
     /// <summary>The legs are a run's under another movement's upper body (see UpdatePose).</summary>
     public bool LegsRun; float legsRunW, legsRunT = -9;
     /// <summary>Solves this step's pose where the body has come to rest in it (see Tick).</summary>
-    public void PoseStep() { if (!posePending) return; posePending = false; UpdatePose(poseDt); LegsWithInertia(poseDt); }
+    public void PoseStep() { if (!posePending) return; posePending = false; CarryHeld(); UpdatePose(poseDt); LegsWithInertia(poseDt); }
 
     void Locomotion(float dt)
     {

@@ -30,6 +30,7 @@ public abstract partial class Fighter
         (HL, SL, 0.84f, 1.05f), (HR, SR, 0.84f, 1.05f), (HL, SR, 0.86f, 1.05f), (HR, SL, 0.86f, 1.05f),   // the spine: bend and twist
         (HD, WM, 0.86f, 1.02f), (HD, SL, 0.72f, 1.25f), (HD, SR, 0.72f, 1.25f) };                         // the neck
     readonly Vector3[] ragP = new Vector3[RagN], ragV = new Vector3[RagN], ragWas = new Vector3[RagN], ragQ = new Vector3[RagN];
+    Vector3 ragHipWas, ragHipV;
     float ragDeep, ragWasT = -9, ragStill, ragAge, ragTop; Vector3 ragPos, ragVel; bool ragLanded, ragAsleep;
     readonly Vector3[] ragX = new Vector3[4];
     /// <summary>His body is limp (knocked out) and moved by its own weight.</summary>
@@ -68,6 +69,7 @@ public abstract partial class Fighter
             ragV[i] = own * 0.5f + fallDir * (fallW * MathF.Max(0, ragP[i].Y - Pos.Y));
         }
         ragV[KL] += Fwd * (0.9f * Scale); ragV[KR] += Fwd * (0.7f * Scale);      // the knees give
+        ragHipWas = (ragP[HL] + ragP[HR]) * 0.5f; ragHipV = Vector3.Zero;
         Limp = true; Over = null; ragPos = Pos; ragLanded = ragAsleep = false; ragStill = ragAge = 0; RagCount++;
         for (int i = 0; i < 4; i++) ragX[i] = Vector3.Zero;
         ragTop = 0; for (int i = 0; i < RagN; i++) ragTop = MathF.Max(ragTop, ragP[i].Y);      // (nothing of him goes higher than his head was)
@@ -143,7 +145,11 @@ public abstract partial class Fighter
             if (RagTrace) Console.WriteLine($"RAG t={ragAge:0.00} {Name} hip={ragP[HL].Y:0.00}/{ragP[HR].Y:0.00} waist={ragP[WM].Y:0.00} neck={ragP[NK].Y:0.00} head={ragP[HD].Y:0.00} knees={ragP[KL].Y:0.00}/{ragP[KR].Y:0.00} feet={ragP[AL].Y:0.00}/{ragP[AR].Y:0.00} hands={ragP[WL].Y:0.00}/{ragP[WR].Y:0.00} rms={MathF.Sqrt(e / m0):0.00} stretch={st * 100:0.0}% off={U.FlatDist(ragP[HL], Pos):0.00} still={ragStill:0.0}");
         }
         var hip = (ragP[HL] + ragP[HR]) * 0.5f;
-        var to = new Vector3(hip.X, Pos.Y, hip.Z); MoveVel = Vel = (to - Pos) / dt; ragPos = to;
+        var to = new Vector3(hip.X, Pos.Y, hip.Z);
+        var gap = to - Pos; float gl = gap.Length(), most = 1.2f * dt + (ragHipV * dt).Length();   // (as fast as the hips themselves move, and a little)
+        if (gl > most) to = Pos + gap * (most / gl);
+        ragHipV = dt > 0 ? U.Flat(hip - ragHipWas) / dt : Vector3.Zero; ragHipWas = hip;
+        MoveVel = Vel = (to - Pos) / dt; ragPos = to;
         float tr = MathF.Min(ragP[WM].Y, MathF.Min(hip.Y, ragP[NK].Y)) - floor;
         if (!ragLanded && (tr < 0.24f * k || ragAge > 2.5f))
         {

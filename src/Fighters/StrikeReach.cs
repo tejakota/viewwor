@@ -49,7 +49,8 @@ public partial class Fighter
     {
         Limb.LFist => (Skin.LHand, new Vector3(0, -0.085f, 0)), Limb.RFist => (Skin.RHand, new Vector3(0, -0.085f, 0)),
         Limb.LFoot => (Skin.LFoot, new Vector3(0, -0.05f, 0.075f)), Limb.RFoot => (Skin.RFoot, new Vector3(0, -0.05f, 0.075f)),
-        Limb.LElbow => (Skin.LFore, new Vector3(0, 0, -0.035f)), _ => (Skin.RFore, new Vector3(0, 0, -0.035f))
+        Limb.LKnee => (Skin.LShin, new Vector3(0, 0, 0.045f)), Limb.RKnee => (Skin.RShin, new Vector3(0, 0, 0.045f)),
+            Limb.LElbow => (Skin.LFore, new Vector3(0, 0, -0.035f)), _ => (Skin.RFore, new Vector3(0, 0, -0.035f))
     };
 
     /// <summary>Aiming: a man throwing a blow steers it at his target from the start. Where the clip, from where the
@@ -223,6 +224,9 @@ public partial class Fighter
             case Limb.RFoot: up = Skin.RThigh; mid = Skin.RShin; end = Skin.RFoot; parent = Skin.Pelvis; off = new Vector3(0, -0.05f, 0.075f); break;
             // an elbow strike: the elbow point is on the forearm's own frame - swing the upper arm only
             case Limb.LElbow: up = Skin.LUp; mid = Skin.LFore; end = -1; parent = Skin.Chest; off = new Vector3(0, 0, -0.035f); break;
+            // a knee strike: the kneecap is on the shin's own frame - swing the thigh only
+            case Limb.LKnee: up = Skin.LThigh; mid = Skin.LShin; end = -1; parent = Skin.Pelvis; off = new Vector3(0, 0, 0.045f); break;
+            case Limb.RKnee: up = Skin.RThigh; mid = Skin.RShin; end = -1; parent = Skin.Pelvis; off = new Vector3(0, 0, 0.045f); break;
             default: up = Skin.RUp; mid = Skin.RFore; end = -1; parent = Skin.Chest; off = new Vector3(0, 0, -0.035f); break;
         }
         // the striking surface where the clip alone puts it now (world)
@@ -400,6 +404,8 @@ public partial class Fighter
         {
             case Limb.LFist: case Limb.LElbow: ik.LUp = lUp; ik.LFore = lMid; ik.LAW = w; break;
             case Limb.RFist: case Limb.RElbow: ik.RUp = lUp; ik.RFore = lMid; ik.RAW = w; break;
+            case Limb.LKnee: ik.LThigh = lUp; ik.LShin = lMid; ik.LFoot = Quaternion.Normalize(Quaternion.Inverse(Rot(reachBones[Skin.LShin])) * Rot(reachBones[Skin.LFoot])); ik.LW = w; break;
+            case Limb.RKnee: ik.RThigh = lUp; ik.RShin = lMid; ik.RFoot = Quaternion.Normalize(Quaternion.Inverse(Rot(reachBones[Skin.RShin])) * Rot(reachBones[Skin.RFoot])); ik.RW = w; break;
             case Limb.LFoot: ik.LThigh = lUp; ik.LShin = lMid; ik.LFoot = Quaternion.Normalize(Quaternion.Inverse(Rot(reachBones[mid])) * Rot(reachBones[end])); ik.LW = w; break;
             case Limb.RFoot: ik.RThigh = lUp; ik.RShin = lMid; ik.RFoot = Quaternion.Normalize(Quaternion.Inverse(Rot(reachBones[mid])) * Rot(reachBones[end])); ik.RW = w; break;
         }

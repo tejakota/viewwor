@@ -81,7 +81,7 @@ public abstract partial class Fighter
                         P = Vector3.Transform(ank, toWorld);
                         // clear of the floor if it travels
                         float ly = float.MaxValue; for (int i = 0; i < 3; i++) ly = MathF.Min(ly, (ank + Vector3.Transform(SolePts[i], qF)).Y);
-                        float floor = U.Flat(P - last).Length() > 0.25f * dt ? 0.008f : 0;
+                        float floor = U.Flat(P - last).Length() > 0.25f * dt ? 0.012f : 0;
                         if (it == 0 && ly < floor) { P.Y += (floor - ly) * Scale; continue; }
                         ik ??= new LegIK();
                         var qPel = Rot(inBones[Skin.Pelvis]);

@@ -98,6 +98,7 @@ public abstract partial class Fighter
     /// last had it).</summary>
     public void RecordFeet()
     {
+        RecordStepEnd();
         if (!hasBones) return;
         for (int s = 0; s < 2; s++)
         {

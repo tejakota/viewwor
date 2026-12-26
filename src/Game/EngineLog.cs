@@ -135,7 +135,7 @@ public static class EngineLog
     {
         foreach (var f in g.Fighters)
         {
-            if (f.Removed || !f.HasBones || f.Pos.Y > 0.01f || f.State is FState.Falling or FState.Grabbed or FState.Entering or FState.Fall or FState.Down or FState.KO or FState.GetUp)
+            if (f.Removed || f.WasPlaced || !f.HasBones || f.Pos.Y > 0.01f || f.State is FState.Falling or FState.Grabbed or FState.Entering or FState.Fall or FState.Down or FState.KO or FState.GetUp)
             { feet.Remove(f); continue; }
             if (!feet.TryGetValue(f, out var ft)) feet[f] = ft = new Feet { Pos = f.Pos };
             string key = (f.IsPlayer ? "Arjun  " : "others ") + (f.State == FState.Attack && f.AtkPace <= 0 && Phys.On ? "Attack (stepping in)" : f.State == FState.Attack ? "Attack" : What(f));
@@ -212,6 +212,7 @@ public static class EngineLog
         {
             Limb.LFist => (Skin.LHand, new Vector3(0, -0.085f, 0)), Limb.RFist => (Skin.RHand, new Vector3(0, -0.085f, 0)),
             Limb.LFoot => (Skin.LFoot, new Vector3(0, -0.05f, 0.075f)), Limb.RFoot => (Skin.RFoot, new Vector3(0, -0.05f, 0.075f)),
+            Limb.LKnee => (Skin.LShin, new Vector3(0, 0, 0.045f)), Limb.RKnee => (Skin.RShin, new Vector3(0, 0, 0.045f)),
             Limb.LElbow => (Skin.LFore, new Vector3(0, 0, -0.035f)), _ => (Skin.RFore, new Vector3(0, 0, -0.035f))
         };
         return Vector3.Transform(off, f.Bones[bone]);
@@ -225,7 +226,7 @@ public static class EngineLog
         AfterBones();
         foreach (var f in g.Fighters)
         {
-            if (f.Removed || f.State is FState.Falling or FState.Grabbed or FState.Entering or FState.Spectate) { tracks.Remove(f); continue; }
+            if (f.Removed || f.WasPlaced || f.State is FState.Falling or FState.Grabbed or FState.Entering or FState.Spectate) { tracks.Remove(f); continue; }
             var t = T(f);
             var pos = U.Flat(f.Pos);
             if (t.Has)

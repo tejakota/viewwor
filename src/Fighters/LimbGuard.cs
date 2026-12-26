@@ -94,7 +94,7 @@ public abstract partial class Fighter
         Matrix4x4.Invert(toWorld, out var toBody);
         int strike = -1;
         if (State == FState.Attack && Atk != null && !Atk.UsesWeapon && Clips.Contact(Atk, out var st))
-            strike = st.Limb is Limb.LFist or Limb.LElbow ? 0 : st.Limb is Limb.RFist or Limb.RElbow ? 1 : st.Limb == Limb.LFoot ? 2 : st.Limb == Limb.RFoot ? 3 : -1;
+            strike = st.Limb is Limb.LFist or Limb.LElbow ? 0 : st.Limb is Limb.RFist or Limb.RElbow ? 1 : st.Limb is Limb.LFoot or Limb.LKnee ? 2 : st.Limb is Limb.RFoot or Limb.RKnee ? 3 : -1;
         else if (State == FState.Attack && Atk != null && Atk.UsesWeapon && Held != null) strike = 1;      // a swung stick: the arm that swings it
         bool changed = false;
         var ik = Pose.IK;

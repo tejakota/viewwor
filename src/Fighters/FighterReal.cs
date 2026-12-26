@@ -21,7 +21,9 @@ public abstract partial class Fighter
     static readonly Matrix4x4[] gA = new Matrix4x4[Skin.BoneCount], gB = new Matrix4x4[Skin.BoneCount];
     static readonly (int bone, Vector3 off, bool foot, Limb l1, Limb l2)[] Ends =
     {
-        (Skin.LHand, new Vector3(0, -0.085f, 0), false, Limb.LFist, Limb.LElbow), (Skin.RHand, new Vector3(0, -0.085f, 0), false, Limb.RFist, Limb.RElbow),
+        (Skin.LHand, new Vector3(0, -0.085f, 0), false, Limb.LFist, Limb.LFist), (Skin.RHand, new Vector3(0, -0.085f, 0), false, Limb.RFist, Limb.RFist),
+        (Skin.LFore, new Vector3(0, 0, -0.035f), false, Limb.LElbow, Limb.LElbow), (Skin.RFore, new Vector3(0, 0, -0.035f), false, Limb.RElbow, Limb.RElbow),
+        (Skin.LShin, new Vector3(0, 0, 0.045f), true, Limb.LKnee, Limb.LKnee), (Skin.RShin, new Vector3(0, 0, 0.045f), true, Limb.RKnee, Limb.RKnee),
         (Skin.LFoot, new Vector3(0, -0.05f, 0.075f), true, Limb.LFoot, Limb.LFoot), (Skin.RFoot, new Vector3(0, -0.05f, 0.075f), true, Limb.RFoot, Limb.RFoot),
     };
     /// <summary>How much of real time the blow's own clock ran at in the last step (1 = as timed, less = the limb was
@@ -72,7 +74,7 @@ public abstract partial class Fighter
             foreach (var (bone, off, foot, l1, l2) in Ends)
             {
                 var d = (Vector3.Transform(off, gB[bone]) - Vector3.Transform(off, gA[bone])) * Scale;
-                bool isStrike = strike == l1 || strike == l2;
+                bool isStrike = strike != Limb.Auto && (strike == l1 || strike == l2);
                 float cap = StrikeCap(isStrike ? strike : Limb.Auto, foot);
                 worst = MathF.Max(worst, d.Length() / dt / cap);
                 if (isStrike) { sv = d / dt; got = true; }
@@ -121,7 +123,7 @@ public abstract partial class Fighter
         if (State != FState.Attack || Atk == null || Atk.UsesWeapon || !(LockTarget == other || HitSet.Contains(other)) || !Clips.Contact(Atk, out var st)) return null;
         return st.Limb switch
         {
-            Limb.LFist or Limb.LElbow => ArmL, Limb.RFist or Limb.RElbow => ArmR, Limb.LFoot => LegL, Limb.RFoot => LegR, _ => null
+            Limb.LFist or Limb.LElbow => ArmL, Limb.RFist or Limb.RElbow => ArmR, Limb.LFoot or Limb.LKnee => LegL, Limb.RFoot or Limb.RKnee => LegR, _ => null
         };
     }
     static readonly int[] ArmL = { Skin.LUp, Skin.LFore, Skin.LHand }, ArmR = { Skin.RUp, Skin.RFore, Skin.RHand }, LegL = { Skin.LThigh, Skin.LShin, Skin.LFoot }, LegR = { Skin.RThigh, Skin.RShin, Skin.RFoot };

@@ -99,7 +99,7 @@ public partial class Game
             {
                 if (a == b || U.FlatDist(a.Pos, b.Pos) > 2.2f * MathF.Max(a.Scale, b.Scale)) continue;
                 int sl = -1;
-                if (a.State == FState.Attack && a.Atk != null && !a.Atk.UsesWeapon && Clips.Contact(a.Atk, out var st)) sl = st.Limb is Limb.LFist or Limb.LElbow ? 0 : st.Limb is Limb.RFist or Limb.RElbow ? 1 : st.Limb == Limb.LFoot ? 2 : 3;
+                if (a.State == FState.Attack && a.Atk != null && !a.Atk.UsesWeapon && Clips.Contact(a.Atk, out var st)) sl = st.Limb is Limb.LFist or Limb.LElbow ? 0 : st.Limb is Limb.RFist or Limb.RElbow ? 1 : st.Limb is Limb.LFoot or Limb.LKnee ? 2 : 3;
                 for (int limb = 0; limb < 4; limb++)
                 {
                     int mid = limb == 0 ? Skin.LFore : limb == 1 ? Skin.RFore : limb == 2 ? Skin.LShin : Skin.RShin, end = limb == 0 ? Skin.LHand : limb == 1 ? Skin.RHand : limb == 2 ? Skin.LFoot : Skin.RFoot;
