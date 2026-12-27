@@ -101,8 +101,9 @@ case "$cmd" in
     game="${1:-}"; appid="${2:-}"; label="${3:-}"
     props=(-p:EnableSourceControlManagerQueries=false)
     if [ -n "$game" ]; then
-      [ -f "games/$game/game.json" ] || [ -f "$game/game.json" ] || die "no game.json in '$game' (a folder under games/)"
-      props+=("-p:Game=$(basename "$game")")
+      if [ -f "games/$game/game.json" ]; then props+=("-p:Game=$game")
+      elif [ -f "$game/game.json" ]; then props+=("-p:GameDir=$(cd "$game" && pwd)")      # a game in a folder of its own, anywhere
+      else die "no game.json in '$game' (a folder under games/, or the path of a game folder)"; fi
     fi
     [ -n "$appid" ] && props+=("-p:ApplicationId=$appid")
     [ -n "$label" ] && props+=("-p:ApplicationTitle=$label")

@@ -1,0 +1,12 @@
+{
+  "title": "The Lamp Yard",
+  "kind": "trail",
+  "door_pace": 1.0,
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "The Lamp Yard",
+      "line": "Past the watchman, through the empty house."
+    }
+  ]
+}

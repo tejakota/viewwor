@@ -62,6 +62,14 @@
     <AndroidAsset Include="../games/$(Game)/**/*.*" Link="Assets/lastbell/game/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- A game kept in a repository of its own: -p:GameDir=<absolute path of the folder with its game.json>. Only what
+       the game is made of is packed (not its repository, its tools or the engine it fetched). -->
+  <ItemGroup Condition="'$(GameDir)' != ''">
+    <AndroidAsset Include="$(GameDir)/**/*.*"
+                  Exclude="$(GameDir)/.git/**;$(GameDir)/.github/**;$(GameDir)/.engine/**;$(GameDir)/tools/**;$(GameDir)/tests/**;$(GameDir)/docs/**;$(GameDir)/out/**;$(GameDir)/run;$(GameDir)/*.md;$(GameDir)/*.py;$(GameDir)/engine.lock;$(GameDir)/.gitignore;$(GameDir)/.gitattributes"
+                  Link="Assets/lastbell/game/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- libraylib.so built by android/build_native.sh (raylib 6.0 + native_app_glue + shim). -->
   <ItemGroup>
     <AndroidNativeLibrary Include="jniLibs/arm64-v8a/libraylib.so" Abi="arm64-v8a" />

@@ -17,7 +17,9 @@ namespace Viewwor.Trail;
 /// </summary>
 public sealed class FootPlanter
 {
-    const float Down = 0.010f, Up = 0.022f, Level = 0.002f, Swing = 1.1f, Ease = 0.10f, MaxPull = 0.16f, MaxDrop = 0.03f, DropRate = 0.12f, Stretch = 0.9995f, FootMax = 3.5f;
+    static float Env(string n, float d) => float.TryParse(Environment.GetEnvironmentVariable(n), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+    static readonly float Swing = Env("TRAIL_SWING", 1.1f), MaxPull = Env("TRAIL_PULL", 0.30f), Ease = Env("TRAIL_EASE", 0.04f);
+    const float Down = 0.010f, Up = 0.022f, Level = 0.002f, MaxDrop = 0.03f, DropRate = 0.12f, Stretch = 0.9995f, FootMax = 3.5f;
     sealed class Leg
     {
         public int Up, Mid, Foot, Toe; public float HFoot, HToe;

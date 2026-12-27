@@ -1,0 +1,212 @@
+{
+ "length": 44.0,
+ "objective": "Get past the watchman",
+ "ground": [
+  [
+   -6,
+   50.0,
+   0.0,
+   0,
+   "cobble",
+   3.4
+  ]
+ ],
+ "blocks": [],
+ "stairs": [],
+ "ladders": [],
+ "water": [],
+ "crates": [],
+ "gates": [],
+ "lifts": [],
+ "levers": [],
+ "evidence": [],
+ "hazards": [],
+ "crowd": [],
+ "dressing": [],
+ "hides": [
+  {
+   "x0": 8.0,
+   "x1": 10.4,
+   "lane": 0,
+   "look": "crates"
+  }
+ ],
+ "rooms": [
+  {
+   "x0": 14,
+   "x1": 26,
+   "y0": 0.0,
+   "y1": 2.8,
+   "lane": -1,
+   "wall": "plaster",
+   "windows": [
+    18.0,
+    22.0
+   ],
+   "furniture": [
+    {
+     "t": "lamp_table",
+     "x": 20.0
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "x": 20.0,
+   "y": 2.3,
+   "z": 1.0,
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "energy": 2.4,
+   "range": 9
+  }
+ ],
+ "doors": [
+  {
+   "x": 15.0,
+   "lane": 0,
+   "to_lane": -1,
+   "to_x": 15.0,
+   "verb": "enter the house"
+  },
+  {
+   "x": 25.0,
+   "lane": -1,
+   "to_lane": 0,
+   "to_x": 25.0,
+   "verb": "leave"
+  }
+ ],
+ "checkpoints": [
+  {
+   "x": 15.0,
+   "lane": -1
+  }
+ ],
+ "triggers": [],
+ "npcs": [
+  {
+   "id": "watch",
+   "kind": "guard",
+   "x": 18.0,
+   "lane": 0,
+   "route": [
+    17.0,
+    23.0
+   ],
+   "pause": 3.0,
+   "speed": 0.8,
+   "range": 5.0,
+   "notice": 0.8,
+   "facing": 1,
+   "lantern": 1
+  }
+ ],
+ "theme": {
+  "sky": "#0b1016",
+  "fog": "#17212b",
+  "ambient": "#5b6f86",
+  "sun": "#8fa6c4",
+  "plaster": "#5b554c",
+  "lamp": "#ffb466",
+  "dirt": "#1a1916",
+  "cobble": "#25272a",
+  "water": "#0c1214"
+ },
+ "fog": 0.04,
+ "vfog": 0.03,
+ "ambient_energy": 0.45,
+ "sun_energy": 0.35,
+ "saturation": 0.7,
+ "rain": false,
+ "ambience": [],
+ "background": {
+  "kind": "village",
+  "ground": "cobble",
+  "foreground": []
+ },
+ "spawn": {
+  "x": 2.0,
+  "y": 0.0,
+  "lane": 0,
+  "facing": 1
+ },
+ "exit": {
+  "x": 42.0,
+  "lane": 0
+ },
+ "outro": [
+  "Past the yard",
+  "The lamp swings behind her.",
+  3.0
+ ],
+ "solution": [
+  {
+   "a": "go",
+   "to": 9.2
+  },
+  {
+   "a": "crouch",
+   "on": true
+  },
+  {
+   "a": "until",
+   "cond": {
+    "all": [
+     {
+      "npc": "watch",
+      "facing": 1
+     },
+     {
+      "npc": "watch",
+      "x_gt": 20.5
+     }
+    ]
+   },
+   "max": 60
+  },
+  {
+   "a": "crouch",
+   "on": false
+  },
+  {
+   "a": "go",
+   "to": 15.0
+  },
+  {
+   "a": "door"
+  },
+  {
+   "a": "go",
+   "to": 25.0
+  },
+  {
+   "a": "until",
+   "cond": {
+    "all": [
+     {
+      "npc": "watch",
+      "facing": -1
+     },
+     {
+      "npc": "watch",
+      "x_lt": 19.5
+     }
+    ]
+   },
+   "max": 60
+  },
+  {
+   "a": "door"
+  },
+  {
+   "a": "go",
+   "to": 43.0,
+   "run": true
+  }
+ ]
+}

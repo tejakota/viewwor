@@ -78,7 +78,7 @@ public partial class Game
             }
         if (OvPairs && worst > 0.06f)
         {
-            foreach (var f in list) if (who.Contains(f.Name + " " + f.State) ) Console.WriteLine($"OVL t={FightTime:0.00} {worst * 100:0} {who} :: {f.Name} {f.State} st={f.StateT:0.00} pos={f.Pos.X:0.00},{f.Pos.Z:0.00} limp={f.Limp} over={(f.Over != null ? f.Over.Name : "-")} knee={f.Bones[Skin.LShin].Translation.Y:0.00}/{f.Bones[Skin.RShin].Translation.Y:0.00} hip={f.Bones[Skin.LThigh].Translation.Y:0.00} v={f.Vel.Length():0.0}");
+            foreach (var f in list) if (who.Contains(f.Name + " " + f.State) ) Console.WriteLine($"OVL t={FightTime:0.00} {worst * 100:0} {who} :: {f.Name} {f.State} atk={(f.State == FState.Attack && f.Atk != null ? f.Atk.Kind.ToString() : "-")} at={f.AtkT:0.00} st={f.StateT:0.00} pos={f.Pos.X:0.00},{f.Pos.Z:0.00} limp={f.Limp} over={(f.Over != null ? f.Over.Name : "-")} knee={f.Bones[Skin.LShin].Translation.Y:0.00}/{f.Bones[Skin.RShin].Translation.Y:0.00} hip={f.Bones[Skin.LThigh].Translation.Y:0.00} v={f.Vel.Length():0.0}");
         }
         return (worst, who);
     }

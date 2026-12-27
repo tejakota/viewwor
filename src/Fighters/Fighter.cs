@@ -87,7 +87,9 @@ public abstract partial class Fighter
     {
         Atk = a; AtkT = 0; HitSet.Clear();
         AtkPace = 1; lastFreePace = 1; stepInHeld = 0; hasLimbVel = false; Connected = null;
-        atkFrom = Pose;
+        // (the pose the blow grows out of is the movement's own last pose - not the finished one, which has the feet's
+        // placing, the limbs' solving and the blows' reactions already on it and would have them put on a second time)
+        atkFrom = hasOut ? outPose : Pose;
         effortDone = false;
         if (Clips.Moves.TryGetValue(a.Kind, out var m) && m.RootMotion) RootStart(Clips.Get(m.Clip), Clips.AttackClipTime(a, m, 0));
         SetState(FState.Attack);

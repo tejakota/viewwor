@@ -9,7 +9,7 @@ namespace Viewwor.Trail;
 /// drawn when she goes inside; the people are the game's own model files playing their own animations.</summary>
 public sealed partial class TrailChapter : IDisposable
 {
-    struct Shp { public Vector3 P, S; public Color C; public byte Kind; public float Yaw, Tilt; }     // kind: 0 box, 1 cylinder (P = base), 2 ball, 3 glow box
+    struct Shp { public Vector3 P, S; public Color C; public byte Kind; public float Yaw, Tilt; public string Model; }     // kind: 0 box, 1 cylinder (P = base), 2 ball, 3 glow box, 4 a model file (P = the middle of its base, S = the box it fits in)
     sealed class Vis { public int Band; public float X0 = float.MaxValue, X1 = float.MinValue; public readonly List<Shp> Shapes = new(); public Func<Vector3> Offset; public Func<bool> Shown; public float Spin; }
     readonly List<Vis> vis = new();
     readonly List<(int band, PLight l, bool flicker)> lights = new();
@@ -141,6 +141,13 @@ public sealed partial class TrailChapter : IDisposable
         var leaf = Col("leaf", Rgb(0.07f, 0.1f, 0.06f));
         switch (t)
         {
+            case "model":
+            {   // a prop with a model of its own: "file" (a .glb in the game's folder), fitted into w x h x d metres
+                var sz = new Vector3(w > 0 ? w : 1, h > 0 ? h : 1, o.F("d", w > 0 ? w : 1)) * s;
+                cur.Shapes.Add(new Shp { P = pos, S = sz, C = Color.White, Kind = 4, Yaw = deg, Model = o.S("file") });
+                float r = MathF.Max(sz.X, sz.Z); cur.X0 = MathF.Min(cur.X0, pos.X - r); cur.X1 = MathF.Max(cur.X1, pos.X + r);
+                break;
+            }
             case "crate": { var sz = new Vector3(0.7f, 0.75f, 0.6f); B(0, sz.Y / 2, 0, sz.X, sz.Y, sz.Z, Wood); B(0, sz.Y - 0.03f, 0, sz.X + 0.03f, 0.05f, sz.Z + 0.03f, DarkWood); break; }
             case "barrel": Cy(0, 0, 0, 0.28f, 0.8f, Wood); Cy(0, 0.25f, 0, 0.295f, 0.05f, Metal); Cy(0, 0.55f, 0, 0.295f, 0.05f, Metal); break;
             case "lamp_post": Cy(0, 0, 0, 0.05f, 3.2f, Metal); B(0.25f, 3.15f, 0, 0.6f, 0.05f, 0.05f, Metal); Ba(0.5f, 3.0f, 0, 0.12f, 0.16f, 0.12f, Lit, 3); Light(band, L(0.5f, 2.9f, 0.3f), Col("lamp", Rgb(1, 0.72f, 0.42f)), 2.2f, 9); break;
@@ -229,6 +236,7 @@ public sealed partial class TrailChapter : IDisposable
         env.SunDir = Vector3.Normalize(new Vector3(sd[0], sd[1], sd[2]));
         env.SunCol = Col("sun", Rgb(0.82f, 0.88f, 0.94f)); env.SunPower = Data.F("sun_energy", 1) * expo;
         var amb = Col("ambient", Rgb(0.6f, 0.66f, 0.72f)); float ae = Data.F("ambient_energy", 0.5f) * 1.5f * expo;
+        ambBase = amb; ambE = ae;
         env.AmbSky = Mul(amb, ae * 0.7f); env.AmbGround = Mul(amb, ae * 0.4f);
         env.Fog = Col("fog", Rgb(0.5f, 0.55f, 0.58f)); env.FogDensity = Data.F("fog", 0.03f) * 0.6f;
 
@@ -361,6 +369,12 @@ public sealed partial class TrailChapter : IDisposable
         Girl.InRun = IsKeyDown(KeyboardKey.LeftShift) || IsKeyDown(KeyboardKey.RightShift) || (pad && GetGamepadAxisMovement(0, GamepadAxis.RightTrigger) > 0.3f);
         Girl.InCrouch = IsKeyDown(KeyboardKey.C) || IsKeyDown(KeyboardKey.LeftControl) || (pad && IsGamepadButtonDown(0, GamepadButton.RightFaceRight));
         Girl.InGrab = IsKeyDown(KeyboardKey.E) || (pad && IsGamepadButtonDown(0, GamepadButton.RightFaceLeft));
+        if (TrailTouch.On)
+        {   // the touch stick and buttons, on top of whatever else is plugged in
+            if (TrailTouch.X != 0) Girl.InX = Math.Clamp(TrailTouch.X * 1.25f, -1, 1);
+            Girl.InUp |= TrailTouch.Y > 0.55f; Girl.InDown |= TrailTouch.Y < -0.55f;
+            Girl.InRun |= TrailTouch.Run; Girl.InCrouch |= TrailTouch.Crouch; Girl.InGrab |= TrailTouch.UseHeld;
+        }
         if (jumpPressed) { Girl.InJump = true; jumpPressed = false; }
         if (usePressed) { wantInteract = true; usePressed = false; }
     }
@@ -370,10 +384,13 @@ public sealed partial class TrailChapter : IDisposable
     void ReadPresses()
     {
         bool pad = IsGamepadAvailable(0);
+        TrailTouch.Frame(Solver == null && !Hud.Blocking);
+        if (TrailTouch.JumpPressed) jumpPressed = true;
+        if (TrailTouch.UsePressed) usePressed = true;
         if (IsKeyPressed(KeyboardKey.Space) || (pad && IsGamepadButtonPressed(0, GamepadButton.RightFaceDown))) jumpPressed = true;
         if (IsKeyPressed(KeyboardKey.E) || (pad && IsGamepadButtonPressed(0, GamepadButton.RightFaceLeft))) usePressed = true;
         if (Hud.Paused) { int c = Hud.PauseChoice(); if (c == 2) Restart = true; else if (c == 3) ToTitle = true; }
-        else if (IsKeyPressed(KeyboardKey.Escape) || (pad && IsGamepadButtonPressed(0, GamepadButton.MiddleRight))) { if (Solver == null) Hud.PauseMenu(); else ToTitle = true; }
+        else if (IsKeyPressed(KeyboardKey.Escape) || TrailTouch.PausePressed || (pad && IsGamepadButtonPressed(0, GamepadButton.MiddleRight))) { if (Solver == null) Hud.PauseMenu(); else ToTitle = true; }
     }
 
     // ---- a frame ---------------------------------------------------------------------------------------------
@@ -393,6 +410,11 @@ public sealed partial class TrailChapter : IDisposable
         if (s.Kind == 3 && !Gfx.InShadowPass) Gfx.Flash(0.85f);
         switch (s.Kind)
         {
+            case 4:
+                // (a model that is missing or will not load is a box of its size, so the level still reads)
+                if (!Gfx.Prop(s.Model, s.S, s.Yaw, false, p)) Gfx.BoxR(p + new Vector3(0, s.S.Y / 2, 0), s.S, s.Yaw, new Color(120, 110, 100, 255));
+                Gfx.RebindMaterial();
+                break;
             case 1: Gfx.Cylinder(p, s.S.X, s.S.Y, s.C); break;
             case 2: Gfx.Ellipsoid(p, s.S, s.C); break;
             default:
@@ -468,6 +490,11 @@ public sealed partial class TrailChapter : IDisposable
         Tension(fdt);
         // the eight lights nearest her that are in view
         int l = Girl.State != "door" ? Girl.Lane : Math.Min(Girl.Lane, Girl.StLane);
+        // with the roofs casting their shadow nothing but the lamps lights a room: they carry more, the air a little
+        // more, and she is always read against the dark by a faint light of the sky's colour from the camera's side
+        bool shade = Gfx.ShadowsReady && Gfx.ShadowsEnabled;
+        float lampGain = shade ? 1.35f : 1f;
+        env.AmbSky = Mul(ambBase, ambE * 0.7f * (shade ? 1.3f : 1f)); env.AmbGround = Mul(ambBase, ambE * 0.4f * (shade ? 1.3f : 1f));
         env.Lights.Clear();
         var cand = new List<(float d, PLight p)>();
         foreach (var (band, pl, flicker) in lights)
@@ -475,6 +502,7 @@ public sealed partial class TrailChapter : IDisposable
             if (!(band <= l || band <= -3)) continue;
             float d = MathF.Abs(pl.Pos.X - Girl.Pos.X) + MathF.Abs(pl.Pos.Z - z) * 0.5f; if (d > 26) continue;
             var q = pl; if (flicker) q.Intensity *= 0.85f + 0.15f * MathF.Sin(T * 17 + pl.Pos.X);
+            q.Intensity *= lampGain;
             cand.Add((d, q));
         }
         foreach (var n in NpcOrder) if (n.LanternR > 0 && actors.TryGetValue(n, out var a)) cand.Add((MathF.Abs(n.Pos.X - Girl.Pos.X) - 4, new PLight(a.NodePos("RightHand") + new Vector3(0, 0, 0.3f), n.LanternR * 2.2f, new Color(255, 184, 102, 255), 2.2f)));
@@ -483,17 +511,22 @@ public sealed partial class TrailChapter : IDisposable
             if (hz.Type == "searchlight" && hz.On) cand.Add((MathF.Abs(hz.SpotX - Girl.Pos.X) - 6, new PLight(new Vector3(hz.SpotX, hz.SpotY + 1.2f, Lz(hz.Lane) + 0.4f), 3.2f, new Color(240, 246, 255, 255), 6)));
             if (hz.Type == "fire" && hz.On) cand.Add((-9, new PLight(new Vector3(hz.X + 0.5f, hz.Y + 1.5f, Lz(Girl.Lane) + 1), 12, new Color(255, 128, 50, 255), 5 + 1.5f * MathF.Sin(T * 13))));
         }
+        if (shade) cand.Add((-99, new PLight(Girl.Pos + new Vector3(-0.5f, 1.5f, 2.2f), 3.2f, Mul(ambBase, 1.5f), 0.4f)));
         foreach (var (_, p) in cand.OrderBy(c => c.d).Take(8)) env.Lights.Add(p);
 
         if (Gfx.BeginShadowPass(env, new Vector3(Girl.Pos.X + 2, Girl.Pos.Y, z - 2), 44)) { Scene(true); Gfx.EndShadowPass(); }
         BeginDrawing();
+        post ??= new TrailPost();
+        bool glow = post.On && post.Begin();
         ClearBackground(env.SkyBottom);
         DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), env.SkyTop, env.SkyBottom);
         BeginMode3D(cam);
         Gfx.Apply(env, cam.Position);
         Gfx.BindShadows(true);
         Scene(false);
+        if (glow) post.Haloes(cam, env.Lights, Data.F("vfog", 0.03f));
         EndMode3D();
+        if (glow) post.End(Data.F("saturation", 1f), Data.F("glow", 0.85f));
         if (Data.B("rain")) Rain();
         // the marks over those who have noticed her
         foreach (var n in NpcOrder)
@@ -505,6 +538,7 @@ public sealed partial class TrailChapter : IDisposable
             float a = mk == "!" ? 1 : Math.Clamp(MathF.Max(n.Meter, n.State == "search" ? 0.35f : 0), 0, 1);
             DrawText(mk, (int)sp.X - 6, (int)sp.Y - 20, 40, mk == "!" ? new Color(242, 51, 38, (int)(255 * a)) : new Color(255, 217, 128, (int)(255 * a)));
         }
+        if (Solver == null && !Hud.Blocking) TrailTouch.Draw("USE");
         Hud.Draw();
         EndDrawing();
         if (Game.Args.TryGetValue("shots", out var sd) && Solver != null && !Solver.Finished)
@@ -528,5 +562,6 @@ public sealed partial class TrailChapter : IDisposable
         }
     }
 
-    public void Dispose() => Audio.Dispose();
+    TrailPost post; Color ambBase; float ambE;
+    public void Dispose() { Audio.Dispose(); post?.Dispose(); post = null; }
 }

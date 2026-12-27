@@ -38,7 +38,7 @@ public abstract partial class Fighter
         if (hasBones) ShiftBones(d);
         foreach (var pl in plants) { pl.Anchor += d; pl.Shown += d; pl.S0 += d; pl.PrevFk += d; pl.Land += d; pl.R0 += d; pl.BallW += d; }
         for (int s = 0; s < 2; s++) for (int i = 0; i < 3; i++) drawnSole[s, i] += d;
-        for (int i = 0; i < 4; i++) { guardLast[i] += d; guardWant[i] += d; }
+        for (int i = 0; i < 4; i++) { guardLast[i] += d; guardMid[i] += d; guardWant[i] += d; }
         feetPos += d;
         inT = -9; lastWantT = -9; hasLastWant = false;   // (the swinging leg's inertia and the aim of a blow start again)
         stepEnd = Pos; posedAt = Pos;

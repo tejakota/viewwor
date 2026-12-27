@@ -59,7 +59,28 @@ A chapter whose solution no longer reaches the exit fails `--verify`: change a l
   `FootAudit` measures it the way the fights are measured.
 - `TrailView.cs` draws the chapter with the engine's lit boxes, shadows, fog and point lights.
 
+## On a phone, and the look
+
+- `TrailTouch.cs`: a stick where the left thumb lands (sideways to walk, to its edge to run, up for doors and
+  ladders, down to drop), JUMP, USE (held: take hold of a crate), CROUCH (a switch), PAUSE; a tap chooses in the
+  menus and puts a note away. It reads raylib's touch points, so it also works on a desktop touch screen;
+  `VIEWWOR_TOUCH=1` shows it on a desktop with the mouse as one finger.
+- An Android package of a game kept in its own repository: `./run android <path of the game folder> <app id> "<name>"`
+  (docs/DEVICES.md).
+- `TrailPost.cs`: bright things glow into what is round them, each lamp lights the air round it (thicker with the
+  chapter's `vfog`), the chapter's `saturation` is applied. One full-size pass and three quarter-size ones; off at
+  the Low preset and with `VIEWWOR_POST=0`. With the roofs casting shadows the lamps are given more reach and she
+  carries a faint light of the sky's colour so she reads against the dark.
+- Doors: with `"door_pace"` in game.json she walks through at her walking speed times that number (1 = a walk), so
+  her feet keep up; without it the door takes 1.25 s whatever its depth.
+- A prop with a model of its own: a `dressing` entry `{ "t": "model", "file": "assets/models/cart.glb", "x", "lane",
+  "w", "h", "d", "rot" }` - fitted into that box; a box of that size is drawn if the file is missing.
+- `games/trail-starter` is a one-chapter example; `./run test trail` plays it by its written solution.
+
 ## Not done
 
-- Touch controls and a phone build for this kind of game (the engine's are the fighting game's).
-- The props are boxes, cylinders and balls in the chapter's colours; there is no way yet to give a prop a model.
+- Only the sun (or moon) casts shadows. A lamp lights through a wall: there is no shadow map per lamp.
+- The glow pass has no anti-aliasing of its own, so edges are rougher with it than without at the same size.
+- The stock props are boxes, cylinders and balls in the chapter's colours (a prop can be given a model, above).
+- None of the phone work has been run on a phone: the touch layer was driven with a pointer on a desktop build, the
+  Android package is built by CI.

@@ -69,7 +69,23 @@ public static class Touch
 
     const int BtnPunch = 0, BtnKick = 1, BtnDodge = 2, BtnBlock = 3, BtnRun = 4, BtnUse = 5,
         BtnOk = 6, BtnBack = 7, BtnPause = 8, BtnFocus = 9;
-    static readonly int[] FightButtons = { BtnPunch, BtnKick, BtnDodge, BtnBlock, BtnRun, BtnUse, BtnFocus, BtnPause };
+    static int[] FightButtons = { BtnPunch, BtnKick, BtnDodge, BtnBlock, BtnRun, BtnUse, BtnFocus, BtnPause };
+
+    // ---------------------------------------------------------------- a game's own buttons
+    // A game with moves of its own (an elbow, a knee, a low kick) adds a button for each: a short label, and where it
+    // sits as fractions of the screen (x across the part clear of the notch, y down). Extra(i) is true on the frame
+    // button i is pressed. They are drawn and touched with the fight buttons.
+    const int BtnExtra = 10;
+    static readonly List<(string Label, float X, float Y)> extras = new();
+    static bool[] rExtra = new bool[0], pExtra = new bool[0];
+    public static int AddExtra(string label, float x, float y)
+    {
+        extras.Add((label, x, y));
+        rExtra = new bool[extras.Count]; pExtra = new bool[extras.Count];
+        FightButtons = FightButtons.Append(BtnExtra + extras.Count - 1).ToArray();
+        return extras.Count - 1;
+    }
+    public static bool Extra(int i) => i >= 0 && i < rExtra.Length && rExtra[i] && !pExtra[i];
     static readonly int[] MenuButtons = { BtnOk, BtnBack };
 
     static Vector2 BtnPos(int i) => i switch
@@ -83,6 +99,7 @@ public static class Touch
         BtnFocus => new Vector2(X(0.955f), H * 0.385f),
         BtnOk    => new Vector2(X(0.5f), H * 0.90f),
         BtnBack  => new Vector2(X(0.5f), H * 0.75f),
+        >= BtnExtra => new Vector2(X(extras[i - BtnExtra].X), H * extras[i - BtnExtra].Y),
         _        => new Vector2(X(0.955f), H * 0.065f),   // PAUSE
     };
 
@@ -91,6 +108,7 @@ public static class Touch
         BtnPunch or BtnKick => S * 0.08f,
         BtnOk or BtnBack => S * 0.06f,
         BtnPause => S * 0.04f,
+        >= BtnExtra => S * 0.05f,
         _ => S * 0.062f,
     };
 
@@ -119,6 +137,7 @@ public static class Touch
         pLight = rLight; pHeavy = rHeavy; pDodge = rDodge; pInteract = rInteract; pPause = rPause;
         pConfirm = rConfirm; pBack = rBack; pFocus = rFocus; pUp = rUp; pDown = rDown; pLeft = rLeft; pRight = rRight;
         rLight = rHeavy = rDodge = rInteract = rPause = rConfirm = rBack = rFocus = false;
+        for (int k = 0; k < rExtra.Length; k++) { pExtra[k] = rExtra[k]; rExtra[k] = false; }
         rUp = rDown = rLeft = rRight = false;
         tBlockHeld = tSprintHeld = false;
         float camYaw = 0, camPitch = 0;
@@ -190,6 +209,7 @@ public static class Touch
                         case BtnPause: rPause = true; break;
                         case BtnOk: rConfirm = true; break;
                         case BtnBack: rBack = true; break;
+                        case >= BtnExtra: rExtra[fg.Btn - BtnExtra] = true; break;
                     }
                     // PUBG fire-button feel: the attack thumb can slide on to steer the camera
                     if (fightMode && fg.Btn is BtnPunch or BtnKick)
@@ -284,6 +304,14 @@ public static class Touch
             // FOCUS lights up gold while armed, and is dimmed when the focus bar is too low to use it
             Btn(BtnFocus, focusArmed, new Color((byte)255, (byte)200, (byte)70, (byte)255), dim: !focusArmed && !CanFocus());
             Btn(BtnPause, rPause, edge);
+            for (int k = 0; k < extras.Count; k++)
+            {   // (a game's own buttons carry their label)
+                Vector2 p = BtnPos(BtnExtra + k); float br = BtnR(BtnExtra + k);
+                DrawCircleV(p, br, rExtra[k] ? new Color((byte)230, (byte)190, (byte)90, (byte)120) : back);
+                DrawCircleLines((int)p.X, (int)p.Y, br, edge);
+                int size = (int)(br * 0.5f), tw = MeasureText(extras[k].Label, size);
+                DrawText(extras[k].Label, (int)(p.X - tw / 2f), (int)(p.Y - size / 2f), size, new Color((byte)232, (byte)232, (byte)240, (byte)255));
+            }
         }
     }
 
@@ -410,5 +438,7 @@ public static class Touch
     // ---------------- desktop stubs: zero behaviour, same call sites ----------------
     public static void Frame(ref InputFrame f, bool fightMode, ref float mx, ref float my) { }
     public static void Draw() { }
+    public static int AddExtra(string label, float x, float y) => -1;
+    public static bool Extra(int i) => false;
 #endif
 }

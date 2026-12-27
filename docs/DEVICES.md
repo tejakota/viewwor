@@ -54,6 +54,7 @@ What sets a game apart on a phone:
 | | how |
 |---|---|
 | the game itself | `-p:Game=<folder under games/>` - packed into the APK, started automatically |
+| a game in its own repository | `-p:GameDir=<absolute path>` (`./run android <path> ...` does it): its `game.json`, data and assets are packed, not its repository or tools |
 | application id | `-p:ApplicationId=com.yourname.yourgame` (two apps with the same id replace each other) |
 | name under the icon | `-p:ApplicationTitle="Your Game"` |
 | version | `-p:ApplicationVersion=10 -p:ApplicationDisplayVersion=1.1.0` - the first must go up with every release |

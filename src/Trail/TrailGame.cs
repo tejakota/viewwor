@@ -26,17 +26,8 @@ public sealed class TrailSave
 /// </summary>
 public sealed class TrailGame
 {
-    public static readonly (string id, string title, string line)[] Chapters =
-    {
-        ("ch1", "The Empty House", "Father is gone. The rain has not stopped."),
-        ("ch2", "The Village Road", "The cart went east, toward the mill."),
-        ("ch3", "The Mill", "Something was carried here in a crate. Something alive."),
-        ("ch4", "The Rail Yard", "The trail goes onto the rails."),
-        ("ch5", "Hunted", "They know a child is following. They have sent the Grey Men."),
-        ("ch6", "The City Below", "Every window has eyes."),
-        ("ch7", "The Clinic", "The Halden Institute. White walls. Red lamps."),
-        ("ch8", "Crimson", "He is here."),
-    };
+    /// <summary>The chapters, in order: from the game's game.json ("chapters": id, title, line).</summary>
+    public static (string id, string title, string line)[] Chapters = { ("ch1", "Chapter 1", "") };
 
     public string Dir; public readonly Dictionary<string, string> Args = new();
     public TrailSave Save = new(); public J GirlMeta; public int Deaths; public readonly List<string> VerifyResults = new();
@@ -44,7 +35,8 @@ public sealed class TrailGame
     /// <summary>game.json "door_pace": going through a door she is never faster than this share of her running speed
     /// (0, the default: every door takes 1.25 s, however far the lane behind it is).</summary>
     public float DoorPace;
-    string SavePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrimsonTrail", "save.json");
+    string SavePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), saveName, "save.json");
+    static string saveName = "ViewworTrail";
 
     public static void Run(string dir, string[] args)
     {
@@ -55,7 +47,17 @@ public sealed class TrailGame
         {
             var gj = new J(JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "game.json"))).RootElement);
             var cs = gj.A("chapters");
+            // (as many chapters as the game lists - or, when it lists none, as it has files for)
+            int n = cs.Count;
+            if (n == 0) while (File.Exists(Path.Combine(dir, "data", "chapters", $"ch{n + 1}.json"))) n++;
+            if (n > 0 && n != Chapters.Length)
+            {
+                var was = Chapters; Chapters = new (string id, string title, string line)[n];
+                for (int i = 0; i < n; i++) Chapters[i] = i < was.Length && cs.Count == 0 ? was[i] : ($"ch{i + 1}", $"Chapter {i + 1}", "");
+            }
             for (int i = 0; i < cs.Count && i < Chapters.Length; i++) Chapters[i] = (cs[i].S("id", Chapters[i].id), cs[i].S("title", Chapters[i].title), cs[i].S("line", Chapters[i].line));
+            string t = new string(gj.S("title", "").Where(char.IsLetterOrDigit).ToArray());
+            if (t.Length > 0) saveName = t;
         }
         catch (Exception) { }
         try { var gj2 = new J(JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "game.json"))).RootElement); g.DoorPace = gj2.F("door_pace"); } catch (Exception) { }
@@ -119,6 +121,9 @@ public sealed class TrailGame
                 if (IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S)) titleSel = Math.Min(titleSel + 1, Save.Unlocked - 1);
                 if (IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W)) titleSel = Math.Max(titleSel - 1, 0);
                 if (IsKeyPressed(KeyboardKey.Escape)) break;
+                TrailTouch.Frame(false);
+                if (TrailTouch.Tapped && TrailHud.TitleLineAt(TrailTouch.TapPos) is int tl && tl >= 0 && tl < Save.Unlocked)
+                { titleSel = tl; ch = Start(titleSel, titleSel == Save.Chapter && Save.Checkpoint >= 0); continue; }
                 if (IsKeyPressed(KeyboardKey.Enter) || IsKeyPressed(KeyboardKey.Space) || IsGamepadButtonPressed(0, GamepadButton.RightFaceDown))
                 { ch = Start(titleSel, titleSel == Save.Chapter && Save.Checkpoint >= 0); continue; }
                 BeginDrawing(); TrailHud.DrawTitle(this, titleSel); EndDrawing();

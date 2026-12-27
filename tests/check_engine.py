@@ -3,7 +3,7 @@
 
     ./run test            everything (under two minutes on two cores)
     ./run test quick      the walking and manoeuvre labs only
-    ./run test <name>...  only the named checks (gait moves hits far dodges bench fights game arcade)
+    ./run test <name>...  only the named checks (gait moves hits far dodges bench fights game arcade trail)
 
 What is measured (docs/TESTING.md has the definitions):
   feet   - a foot carrying weight on the floor that moves faster than 0.3 m/s is sliding; a knee, thigh or ankle
@@ -168,6 +168,20 @@ def arcade():
     return c
 
 
+def trail():
+    """The side-on game kind (docs/TRAIL.md): the example chapter is played through by its own written solution -
+    the watchman waited out, both doors walked through - and must end at the exit."""
+    c = Check("trail")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code, _, console, c.secs = engine("trail", ["--game", os.path.join(root, "games", "trail-starter"), "--verify", "--all"], timeout=300)
+    done = re.findall(r"^VERIFY (ch\d+) (PASS|FAIL)", console, re.M)
+    ok = code == 0 and not re.search(r"Unhandled exception|Exception:", console)
+    c.rows.append((ok, "the engine ran the chapter", "yes" if ok else f"no (exit {code})", "yes")); c.failed |= not ok
+    c.limit("chapters finished by their written solution", float(len({n for n, r in done if r == "PASS"})), least=1)
+    c.limit("chapters that did not finish", float(len({n for n, r in done if r == "FAIL"})), most=0)
+    return c
+
+
 CHECKS = {
     # name: (function, in the quick set)                                         sliding %, cm / s, shakes / s
     "gait":   (lab("gait",   ["--autotest", "0", "30", "{out}", "--lab", "--gait"],     0.5, 1.0, 0.20), True),
@@ -179,6 +193,7 @@ CHECKS = {
     "fights": (fights, False),
     "game":   (game, False),
     "arcade": (arcade, False),
+    "trail":  (trail, False),
 }
 
 

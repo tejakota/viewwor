@@ -19,7 +19,10 @@ namespace Viewwor;
 public abstract partial class Fighter
 {
     static readonly Matrix4x4[] guardBones = new Matrix4x4[Skin.BoneCount];
-    readonly Vector3[] guardLast = new Vector3[4], guardWant = new Vector3[4];
+    readonly Vector3[] guardLast = new Vector3[4], guardWant = new Vector3[4], guardMid = new Vector3[4];
+    readonly bool[] guardMidHas = new bool[4];
+    readonly Vector3[] startLast = new Vector3[4], startMid = new Vector3[4]; readonly bool[] startHas = new bool[4], startMidHas = new bool[4]; int guardPass;
+    static readonly bool GuardTwice = Environment.GetEnvironmentVariable("LB_GUARDONCE") != "1";
     readonly bool[] guardHas = new bool[4], guardMoved = new bool[4];
     float guardT = -9;
 
@@ -81,20 +84,35 @@ public abstract partial class Fighter
     /// <summary>Keeps this body's limbs out of the bodies in Rig.Obstacles and the boxes in Rig.Boxes, and their speed
     /// within a limb's (kept in the pose as limb rotations). Called once a step, after every pose of the step is
     /// solved: hands always, a kicking or freely swinging leg, and every limb of a man who is down.</summary>
+    static Quaternion MidTurn(Vector3 a, Vector3 b)
+    {
+        var ax = Vector3.Cross(a, b); float sn = ax.Length(), cs = Vector3.Dot(a, b);
+        return sn < 1e-6f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(ax / sn, MathF.Atan2(sn, cs));
+    }
     public void GuardLimbs()
     {
         float dt = Game.I.StepDt;
-        if (guardT >= Time || Limp) return;                           // once a step (a limp body's limbs are its own weight's)
+        if (Limp) return;                                             // (a limp body's limbs are its own weight's)
+        // a second call in the same step is for the bodies whose neighbours moved after they were solved: the limbs
+        // are solved again against where everyone now is, from where they are - still held to a limb's speed from
+        // where the step began
+        bool again = guardT >= Time;
+        if (again && (guardPass >= 2 || !GuardTwice)) return;
+        guardPass = again ? guardPass + 1 : 1;
         bool low = State is FState.Fall or FState.Down or FState.KO;
         bool standing = !low && Pose.Upright > 0.5f && State is not (FState.GetUp or FState.Falling or FState.Grabbed);
-        bool fresh = guardT > Time - 0.06f - dt;
-        var p = Pose; p.Bob += Rig.GroundOffset(p, Look);
+        bool fresh = again || guardT > Time - 0.06f - dt;
+        if (!again) for (int i = 0; i < 4; i++) { startLast[i] = guardLast[i]; startHas[i] = guardHas[i] && fresh; startMid[i] = guardMid[i]; startMidHas[i] = guardMidHas[i] && fresh; }
+        var p = Pose; float go0 = Rig.GroundOffset(p, Look); p.Bob += go0;
         Rig.Measure(p, Look, guardBones);
         var toWorld = Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateRotationY(Facing) * Matrix4x4.CreateTranslation(Pos);
         Matrix4x4.Invert(toWorld, out var toBody);
-        int strike = -1;
+        int strike = -1; bool midStrike = false;
         if (State == FState.Attack && Atk != null && !Atk.UsesWeapon && Clips.Contact(Atk, out var st))
+        {
+            midStrike = st.Limb is Limb.LElbow or Limb.RElbow or Limb.LKnee or Limb.RKnee;
             strike = st.Limb is Limb.LFist or Limb.LElbow ? 0 : st.Limb is Limb.RFist or Limb.RElbow ? 1 : st.Limb is Limb.LFoot or Limb.LKnee ? 2 : st.Limb is Limb.RFoot or Limb.RKnee ? 3 : -1;
+        }
         else if (State == FState.Attack && Atk != null && Atk.UsesWeapon && Held != null) strike = 1;      // a swung stick: the arm that swings it
         bool changed = false;
         var ik = Pose.IK;
@@ -103,6 +121,7 @@ public abstract partial class Fighter
         for (int limb = 0; limb < 4; limb++)
         {
             bool arm = limb < 2; int s = limb & 1;
+            if (again && !arm) continue;          // (the legs keep the first answer: solved twice, a leg between two men is sent back and forth)
             int up = arm ? (s == 0 ? Skin.LUp : Skin.RUp) : (s == 0 ? Skin.LThigh : Skin.RThigh);
             int mid = arm ? (s == 0 ? Skin.LFore : Skin.RFore) : (s == 0 ? Skin.LShin : Skin.RShin);
             int end = arm ? (s == 0 ? Skin.LHand : Skin.RHand) : (s == 0 ? Skin.LFoot : Skin.RFoot);
@@ -133,7 +152,8 @@ public abstract partial class Fighter
                     shaftM[i] = Vector3.Transform(Vector3.Transform(new Vector3(0, 0, shf.z0 + len * i / (nShaft - 1)), G) - guardBones[mid].Translation, Quaternion.Inverse(qm0));
                 rShaft = MathF.Max(shf.r, 0.012f) * Scale;
             }
-            guardMoved[limb] = false;
+            if (!again) guardMoved[limb] = false;
+            Quaternion curUp = qu0, curMid = qm0; float midLag = 0;
             bool capped = false, blocked = false; int touchIdx = -1;
             if (mine)
             {
@@ -184,8 +204,8 @@ public abstract partial class Fighter
                 var want = X;
                 bool led = false;
                 float max = (limb == strike ? (arm ? EngineLog.FistMax : EngineLog.FootMax) * 0.93f : arm ? Phys.HandMax : Phys.FootMax) * Scale * dt;
-                bool has = guardHas[limb] && fresh;
-                var prev = guardLast[limb];
+                bool has = startHas[limb];
+                var prev = startLast[limb];
                 if (has)
                 {
                     var d = want - prev; float l = d.Length();
@@ -252,26 +272,70 @@ public abstract partial class Fighter
                         if (s == 0) { ik.LThigh = lUp; ik.LShin = lMid; ik.LFoot = lFoot; ik.LW = 1; } else { ik.RThigh = lUp; ik.RShin = lMid; ik.RFoot = lFoot; ik.RW = 1; }
                     }
                     changed = true; guardMoved[limb] = true;
-                    X = tipAt;
+                    X = tipAt; curUp = qUp; curMid = qMid;
                 }
             }
+            if (dt > 0 && !low)
+            {   // an elbow or a knee is the middle of the limb: with only the limb's end held to a limb's speed the
+                // joint that does the striking was free to be thrown faster than any arm or leg moves. It is held
+                // the same way - the upper bone is turned back so the joint goes no further in a step than it can
+                // (the surface that strikes: just behind the point of the elbow, the front of the knee)
+                var offM = arm ? new Vector3(0, 0, -0.035f) : new Vector3(0, 0, 0.045f);
+                var Jb = S + Vector3.Transform(axU, curUp) + Vector3.Transform(offM, curMid); var J = Vector3.Transform(Jb, toWorld);
+                if (limb == strike && midStrike && startMidHas[limb])
+                {
+                    float maxJ = EngineLog.FistMax * 0.93f * Scale * dt; var dJ = J - startMid[limb]; float lJ = dJ.Length();
+                    if (lJ > maxJ)
+                    {
+                        var Jc = Vector3.Transform(startMid[limb] + dJ * (maxJ / lJ), toBody);
+                        var turn = MidTurn(Vector3.Normalize(Jb - S), Vector3.Normalize(Jc - S));
+                        var nUp = Quaternion.Normalize(turn * curUp); var nMid = Quaternion.Normalize(turn * curMid);
+                        var qPar = Rot(guardBones[arm ? Skin.Chest : Skin.Pelvis]);
+                        var lUp = Quaternion.Normalize(Quaternion.Inverse(qPar) * nUp);
+                        var lMid = Quaternion.Normalize(Quaternion.Inverse(nUp) * nMid);
+                        ik ??= new LegIK();
+                        if (arm) { if (s == 0) { ik.LUp = lUp; ik.LFore = lMid; ik.LAW = 1; } else { ik.RUp = lUp; ik.RFore = lMid; ik.RAW = 1; } }
+                        else
+                        {
+                            var lFoot = Quaternion.Normalize(Quaternion.Inverse(qm0) * Rot(guardBones[end]));
+                            if (s == 0) { ik.LThigh = lUp; ik.LShin = lMid; ik.LFoot = lFoot; ik.LW = 1; } else { ik.RThigh = lUp; ik.RShin = lMid; ik.RFoot = lFoot; ik.RW = 1; }
+                        }
+                        var jb = S + Vector3.Transform(axU, nUp);
+                        var Jn = Vector3.Transform(jb + Vector3.Transform(offM, nMid), toWorld);
+                        midLag = (J - Jn).Length(); J = Jn; capped = true;
+                        X = Vector3.Transform(jb + Vector3.Transform(tipM, nMid), toWorld);
+                        changed = true; guardMoved[limb] = true;
+                    }
+                }
+                guardMid[limb] = J; guardMidHas[limb] = true;
+            }
+            else guardMidHas[limb] = false;
             if (limb == strike && blocked && touchIdx >= 0)
                 foreach (var (from, o) in GuardOwners) if (from <= touchIdx) { Touched = o; TouchedT = Time; }
-            if (limb == strike)
+            if (limb == strike && !again)
             {   // (stopped on something is contact - the blow's clock runs on; only a limb at its speed is waited for)
                 StrikeLag = mine && capped && !blocked ? (wantAnim - X).Length() : 0;
+                if (midLag > StrikeLag && !blocked) StrikeLag = midLag;
                 StrikeAnim = guardHas[limb] && fresh ? (wantAnim - guardWant[limb]).Length() / MathF.Max(AtkPace, 0.1f) : 0;
                 StrikeLagT = Time; StrikeFoot = !arm;
             }
             if (LimbTrace != null && Name.Contains(LimbTrace) && Time >= LimbT0 && Time <= LimbT1 && (limb == strike || LimbAll))
                 Console.WriteLine($"LIMB t={Time:0.000} {State} {(Atk != null ? Atk.Kind.ToString() : "-")} at={AtkT:0.000} pace={AtkPace:0.00} limb={limb} mine={(mine ? 1 : 0)} led={(guardMoved[limb] ? 1 : 0)} anim={(guardHas[limb] ? (wantAnim - guardLast[limb]).Length() / MathF.Max(dt, 1e-5f) : 0):0.0} drawn={(guardHas[limb] ? (X - guardLast[limb]).Length() / MathF.Max(dt, 1e-5f) : 0):0.0} lag={(X - wantAnim).Length() * 100:0.0}cm y={X.Y:0.00} foot={(arm ? "-" : plants[s].Mode + "/" + plants[s].W.ToString("0.00"))} vb={new Vector2(Vel.X + Knock.X, Vel.Z + Knock.Z).Length():0.0} dt={dt * 1000:0.0} why={(guardMoved[limb] ? (capped ? "speed " : "") + (blocked ? whyK + ":" + (whyBone >= 0 ? Skin.BoneNames[whyBone] : "box/floor") : "") : "")}");
-            guardLast[limb] = X; guardWant[limb] = wantAnim; guardHas[limb] = true;
+            guardLast[limb] = X; if (!again) guardWant[limb] = wantAnim; guardHas[limb] = true;
         }
         guardT = Time;
         near.Clear(); floorOn = false;
         if (changed)
         {
-            Pose.IK = ik; RefreshBones();
+            Pose.IK = ik;
+            if (standing)
+            {   // the limbs were solved with the body at the height its movement puts it: legs that were led away from
+                // the movement's must not stand the whole body on a different height for the step (every limb, and
+                // the head, would be carried centimetres from where it was solved in one step, at no speed a body has)
+                float go1 = Rig.GroundOffset(Pose, Look);
+                if (MathF.Abs(go1 - go0) > 0.001f) Pose.Bob -= go1 - go0;
+            }
+            RefreshBones();
             if (EngineLog.On || LimbTrace != null)
                 for (int limb = 0; limb < 4; limb++)
                 {   // test: the limb's end as the skeleton has it against where it was solved

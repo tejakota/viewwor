@@ -41,7 +41,7 @@ public sealed class TrailHud
         topFade = MathF.Max(0, topFade - dt); toastT += dt; fadeIn = MathF.Max(0, fadeIn - dt);
         if (fadeOut >= 0) fadeOut += dt;
         if (cardT < 99) { cardT += dt; if (cardT > 0.6f + cardHold + 1.2f) { cardT = 99; if (seqOn) NextCard(); } }
-        if (noteT >= 0) { noteT += dt; if (noteT > 0.4f && (IsKeyPressed(KeyboardKey.E) || IsKeyPressed(KeyboardKey.Enter) || IsKeyPressed(KeyboardKey.Space) || IsGamepadButtonPressed(0, GamepadButton.RightFaceDown))) noteT = -1; }
+        if (noteT >= 0) { noteT += dt; if (noteT > 0.4f && (TrailTouch.Tapped || IsKeyPressed(KeyboardKey.E) || IsKeyPressed(KeyboardKey.Enter) || IsKeyPressed(KeyboardKey.Space) || IsGamepadButtonPressed(0, GamepadButton.RightFaceDown))) noteT = -1; }
         if (Paused)
         {
             if (IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S)) pauseSel = (pauseSel + 1) % 3;
@@ -54,6 +54,12 @@ public sealed class TrailHud
     {
         if (!Paused) return 0;
         if (IsKeyPressed(KeyboardKey.Escape)) { Paused = false; return 1; }
+        if (TrailTouch.Tapped)
+        {   // a tap on a line is that choice
+            int y = GetScreenHeight() / 2 - 110;
+            for (int i = 0; i < 3; i++)
+                if (MathF.Abs(TrailTouch.TapPos.Y - (y + 86 + i * 40)) < 20 && MathF.Abs(TrailTouch.TapPos.X - GetScreenWidth() / 2f) < 200) { Paused = false; return i + 1; }
+        }
         if (IsKeyPressed(KeyboardKey.Enter) || IsKeyPressed(KeyboardKey.Space)) { Paused = false; return pauseSel + 1; }
         return 0;
     }
@@ -85,7 +91,7 @@ public sealed class TrailHud
         }
         float ta = Math.Clamp(topFade / 1.5f, 0.0f, 1);
         if (ta > 0) { DrawText(chapter, 36, 28, 14, A(Gold, ta)); DrawText(objective, 36, 48, 22, A(Ink, ta)); }
-        if (prompt != "") Center(prompt, H - 78, 20, new Color(241, 223, 180, 255));
+        if (prompt != "") Center(TrailTouch.On && prompt.Length > 3 && prompt[1] == ' ' && prompt[2] == ' ' ? "USE" + prompt[1..] : prompt, H - 78, 20, new Color(241, 223, 180, 255));
         if (toastT < 3.7f) { float a = toastT < 1.2f ? 1 : 1 - (toastT - 1.2f) / 2.5f; int w = MeasureText(toast, 16); DrawText(toast, W - 36 - w, H - 56, 16, A(Gold, a)); }
         if (noteT >= 0)
         {
@@ -93,7 +99,7 @@ public sealed class TrailHud
             DrawRectangle(x, y, pw, 240, new Color(13, 19, 23, 245)); DrawRectangleLines(x, y, pw, 240, new Color(67, 82, 91, 255));
             DrawText(noteTitle, x + 36, y + 28, 24, Gold); int ly = y + 70;
             foreach (var line in Wrap(noteText, 18, pw - 72)) { DrawText(line, x + 36, ly, 18, Ink); ly += 26; }
-            DrawText("E  put it away", x + 36, y + 200, 15, Quiet);
+            DrawText(TrailTouch.On ? "tap to put it away" : "E  put it away", x + 36, y + 200, 15, Quiet);
         }
         if (cardT < 99)
         {
@@ -115,6 +121,14 @@ public sealed class TrailHud
         }
     }
 
+    /// <summary>The chapter line of the title screen under a point, or -1.</summary>
+    public static int TitleLineAt(Vector2 p)
+    {
+        int H = GetScreenHeight();
+        for (int i = 0; i < TrailGame.Chapters.Length; i++) if (MathF.Abs(p.Y - (H / 6 + 121 + i * 36)) < 18) return i;
+        return -1;
+    }
+
     public static void DrawTitle(TrailGame g, int sel)
     {
         int W = GetScreenWidth(), H = GetScreenHeight();
@@ -125,7 +139,7 @@ public sealed class TrailHud
             bool open = i < g.Save.Unlocked; var c = !open ? new Color(60, 66, 70, 255) : i == sel ? Ink : Quiet;
             Center($"{(i == sel ? "> " : "")}{i + 1}.  {TrailGame.Chapters[i].title}", H / 6 + 110 + i * 36, 22, c);
         }
-        Center("Up / Down to choose, Enter to begin, Esc to leave", H - 60, 16, Quiet);
+        Center(TrailTouch.On ? "tap a chapter to begin" : "Up / Down to choose, Enter to begin, Esc to leave", H - 60, 16, Quiet);
         Center($"evidence found: {g.Save.Evidence.Count}", H - 90, 16, Gold);
     }
 }

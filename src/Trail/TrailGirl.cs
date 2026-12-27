@@ -122,7 +122,18 @@ public sealed class TrailGirl
     {
         StT += dt;
         float dist = new Vector3(StX1 - StX0, StY1 - StY0, StZ1 - StZ0).Length();
-        float T = DoorTime > 0 ? DoorTime : 1.25f; if (DoorPace > 0) T = MathF.Max(T, dist * 1.5f / (Run * DoorPace));
+        if (DoorPace > 0)
+        {   // walked through: up to a walk in a few steps' time, across at a steady walk, and down again - so her
+            // legs play one gait at its own speed instead of sweeping through every gait and back
+            float v = Walk * DoorPace, ramp = MathF.Min(0.35f, dist / v), Tw = dist / v + ramp, t = MathF.Min(StT, Tw);
+            float s0 = t < ramp ? 0.5f * v * t * t / ramp : t <= Tw - ramp ? v * (t - 0.5f * ramp) : dist - 0.5f * v * (Tw - t) * (Tw - t) / ramp;
+            float e2 = Math.Clamp(s0 / MathF.Max(dist, 1e-4f), 0, 1);
+            Pos.Z = Lerp(StZ0, StZ1, e2); Pos.X = Lerp(StX0, StX1, e2); Pos.Y = Lerp(StY0, StY1, e2);
+            Speed = t < ramp ? v * t / ramp : t <= Tw - ramp ? v : v * (Tw - t) / ramp;
+            if (StT >= Tw) { Lane = StLane; State = "ground"; Speed = 0; }
+            return;
+        }
+        float T = DoorTime > 0 ? DoorTime : 1.25f;
         float k = Math.Clamp(StT / T, 0, 1), e = k * k * (3 - 2 * k);
         Pos.Z = Lerp(StZ0, StZ1, e); Pos.X = Lerp(StX0, StX1, e); Pos.Y = Lerp(StY0, StY1, e);
         // her legs go at the speed she is actually carried through at (the eased move's own speed)

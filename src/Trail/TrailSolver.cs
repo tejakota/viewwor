@@ -114,7 +114,11 @@ public sealed class TrailSolver
                 if (phase == 1 && g.State == "ground") Next();
                 break;
             case "use":
-                if (phase == 0) { ch.PressInteract(); phase = 1; return; }
+                if (phase == 0)
+                {   // (pressed when she can act on it - standing still, nothing else playing - as a player would)
+                    if (g.State != "ground" || (g.Shot != "" && g.Shot != "look_around") || MathF.Abs(g.Speed) > 0.4f) return;
+                    ch.PressInteract(); phase = 1; st = 0; return;
+                }
                 if (st > 0.4f && g.Shot == "") Next();
                 break;
             case "push": case "pull":
