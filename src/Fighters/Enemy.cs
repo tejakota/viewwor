@@ -220,7 +220,9 @@ public class Enemy : Fighter
             float ed = to.Length();
             if (ed < lastEnterDist - Def.Speed * 0.3f * dt) enterStuck = 0; else enterStuck += dt;
             lastEnterDist = MathF.Min(lastEnterDist, ed);
-            if (ed < 0.35f || (enterStuck > 0.6f && InsideArena())) { SetState(FState.Idle); IgnoreBounds = false; EnterGhost = false; lastEnterDist = float.MaxValue; enterStuck = 0; }
+            // (held outside for three seconds - by a prop standing in the way in, in an arena of a game's own - he is
+            // in the fight from where he stands: the arena's edge takes him in. He used to stand there for good.)
+            if (ed < 0.35f || (enterStuck > 0.6f && InsideArena()) || enterStuck > 3f) { SetState(FState.Idle); IgnoreBounds = false; EnterGhost = false; lastEnterDist = float.MaxValue; enterStuck = 0; }
             else
             {
                 var d = U.Norm(to);

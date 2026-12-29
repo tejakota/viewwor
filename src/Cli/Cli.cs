@@ -297,6 +297,11 @@ public class MyGame : GameScript
             var (from, to) = a.Entrances[i];
             if (!Inside(to, 0.3f)) GameDef.Error(ap, $"entrances[{i}].to {Where(to)} is not inside the arena: the men who come in there never arrive ({Bounds()})");
             if (Inside(from)) GameDef.Warn(ap, $"entrances[{i}].from {Where(from)} is inside the arena: men will appear out of thin air there (start them outside the edge)");
+            for (int k = 0; k <= 20; k++)
+            {
+                var q = Vector3.Lerp(from, to, k / 20f);
+                if (Blocking(q, 0.45f) is { } pr) { GameDef.Warn(ap, $"a solid prop at {Where(pr.Pos)} stands in the way in from entrances[{i}] ({Where(from)} to {Where(to)}): the men who come in there have to push round it - move it or the entrance"); break; }
+            }
         }
         if (a.Roster.Length > 0 && a.Entrances.Count == 0) GameDef.Warn(ap, "has a roster but no entrances: the men appear at random spots inside the arena");
         if (a.Guards.Count > 0 && a.Guards.Any(g => U.FlatDist(g.Route[0], a.HeroStart) < g.Sight * 0.6f && a.SightClear(g.Route[0] + new Vector3(0, 1.6f, 0), a.HeroStart + new Vector3(0, 1.2f, 0)) && !a.Hides.Exists(h => h.Contains(a.HeroStart))))

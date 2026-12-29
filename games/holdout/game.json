@@ -22,7 +22,7 @@
       "floor": { "surface": "tiles", "color": [150, 140, 130] },
       "walls": { "style": "fence" },
       "light": { "preset": "dusk" },
-      "props": [ { "kind": "bench", "at": [-9.5, 6.8], "yaw": 180 }, { "kind": "hoop", "at": [10.2, 0], "yaw": -90 }, { "kind": "bin", "at": [9.5, -6.8] }, { "kind": "barrel", "at": [-9, -6] } ],
+      "props": [ { "kind": "bench", "at": [-9.5, 6.8], "yaw": 180 }, { "kind": "hoop", "at": [10.2, 5], "yaw": -90 }, { "kind": "bin", "at": [9.5, -6.8] }, { "kind": "barrel", "at": [-9, -6] } ],
       "items": [ { "kind": "Bat", "at": [0, 5] } ]
     }
   ]

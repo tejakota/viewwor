@@ -8,7 +8,7 @@ starts.
     ./run game games/mygame             # builds the code, then plays
     ./run check games/mygame            # builds the code, says whether it loads
 
-`games/holdout` is a whole game written this way (`games/holdout/code/Game.cs`, about 80 lines): five waves sent in by
+`games/holdout` is a whole game written this way (`games/holdout/code/Game.cs`, about 90 lines): five waves sent in by
 code, a score kept and drawn, and a kind of enemy with a mind of its own.
 
 ## The script

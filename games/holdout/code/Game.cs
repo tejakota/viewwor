@@ -22,6 +22,8 @@ public class Holdout : GameScript
         jackal.Brain = Jackal;
     }
 
+    static readonly Dictionary<Enemy, float> skulked = new();     // how long each Jackal has been circling
+
     /// <summary>The Jackal's mind. True: this step is decided here; false: the engine's own fighting AI takes it.</summary>
     static bool Jackal(Enemy e, float dt)
     {
@@ -32,6 +34,11 @@ public class Holdout : GameScript
         bool behind = dist > 0.01f && Vector3.Dot(hero.Fwd, away / dist) < -0.2f;
         if (heroBusy || behind && dist < 4.5f) return false;        // his chance: fight as a Runner does
         if (g.GangActive <= 1) return false;                        // nobody left to hide behind: he has to come in
+        // he does not skulk for ever: after three seconds of it his nerve holds for six, and he comes in
+        skulked.TryGetValue(e, out float t);
+        t += dt; if (t > 3) t = -6;
+        skulked[e] = t;
+        if (t < 0) return false;
         // otherwise: hold a ring six metres out, circling to get behind him
         var radial = dist > 0.01f ? away / dist : Vector3.UnitX;
         var tangent = new Vector3(radial.Z, 0, -radial.X) * e.StrafeDir;
@@ -45,6 +52,7 @@ public class Holdout : GameScript
     public override void FightStart(Game g)
     {
         wave = 0; score = 0; waiting = true; rest = 3.2f;       // (the engine's opening shot takes 2.6 s)
+        skulked.Clear();
     }
 
     public override void Tick(Game g, float dt)

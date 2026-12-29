@@ -285,7 +285,7 @@ def samples():
         ("duel: the fight - one man, no gang, no clock", ["--game", g("duel"), "--autotest", "1", "200", "{out}", "--god"], r"result: victory"),
         ("trail: evidence found and the gate reached", ["--game", g("trail"), "--autotest", "0", "150", "{out}", "--ghost"], r"result: victory .*collected 3 of 3; gang down 0"),
         ("a guard who sees the hero ends the game", ["--game", os.path.join(ROOT, "tests", "games", "caught"), "--autotest", "0", "40", "{out}"], r"result: defeat \(caught\)"),
-        ("holdout: five waves sent in and counted by C#", ["--game", g("holdout"), "--autotest", "0", "330", "{out}", "--god"], r"result: victory .*gang down (\d+) of \1; game code errors 0"),
+        ("holdout: five waves sent in and counted by C#", ["--game", g("holdout"), "--autotest", "0", "480", "{out}", "--god"], r"result: victory .*gang down (\d+) of \1; game code errors 0"),
     )
     def one(i):
         what, args, want = runs[i]

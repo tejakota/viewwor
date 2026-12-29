@@ -27,7 +27,7 @@ kind; three need no code at all.
 | `games/starter` | `game.json` | **a brawl**: one against a gang, a boss who steps in, a clock |
 | `games/duel` | `game.json` | **a campaign of chapters**: a walk down a night street following clues to a marker, then a fight with one man - a kind of enemy of the game's own, with his own numbers and blows |
 | `games/trail` | `game.json` | **stealth, no blows**: guards walk their rounds and see in a cone; hiding places; evidence to find; a gate to reach unseen |
-| `games/holdout` | `game.json` + 80 lines of C# | **rules written in code**: waves sent in by a script, a score kept and drawn, an enemy with a mind of its own |
+| `games/holdout` | `game.json` + 90 lines of C# | **rules written in code**: waves sent in by a script, a score kept and drawn, an enemy with a mind of its own |
 
 ```jsonc
 // games/mygame/game.json - a yard to cross without being seen
