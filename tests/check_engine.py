@@ -3,7 +3,7 @@
 
     ./run test            everything (under two minutes on two cores)
     ./run test quick      the walking and manoeuvre labs only
-    ./run test <name>...  only the named checks (gait moves hits far dodges bench fights game arcade)
+    ./run test <name>...  only the named checks (gait moves hits far dodges bench fights game arcade cli samples)
 
 What is measured (docs/TESTING.md has the definitions):
   feet   - a foot carrying weight on the floor that moves faster than 0.3 m/s is sliding; a knee, thigh or ankle
@@ -11,6 +11,8 @@ What is measured (docs/TESTING.md has the definitions):
   blows  - where the striking fist or foot is drawn at the instant the blow is counted
   bodies - momentum through a collision, a standing man against a man on the floor, the furthest any body is moved
            in one step
+  cli    - the command line (new, check, inspect, list, schema, doctor): what it prints and how it exits
+  samples - the games in games/, played to their end by the autopilot: each ends as its rules say it should
 
 The limits are set above what the engine measures today (in the table each check prints) with room for the
 differences between machines - a fight is not repeatable across builds, so its limits are wide. A check fails when a
@@ -168,6 +170,137 @@ def arcade():
     return c
 
 
+def tool(args, cwd=None, timeout=300):
+    """Runs the engine's command line (no window, no display needed); returns (exit code, stdout, stderr)."""
+    p = subprocess.run([EXE] + args, cwd=cwd or BIN, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def yes(c, what, ok, detail=""):
+    c.rows.append((bool(ok), what, "yes" if ok else ("no " + str(detail))[:60], "yes"))
+    c.failed |= not ok
+
+
+GAMES = ("starter", "duel", "trail", "holdout")
+
+
+def cli():
+    """The command line: new, check, inspect, list, schema, doctor - none of it opens a window."""
+    import json
+    c = Check("cli")
+    t0 = time.time()
+    code, out, _ = tool(["version"])
+    yes(c, "version", code == 0 and out.startswith("viewwor "))
+    code, out, _ = tool(["doctor", "--json"])
+    try:
+        d = json.loads(out)
+    except ValueError:
+        d = {}
+    yes(c, "doctor: this machine can run the engine", code == 0 and d.get("ok") is True, out[-200:])
+    code, out, _ = tool(["list", "--json"])
+    try:
+        words = json.loads(out)
+    except ValueError:
+        words = {}
+    yes(c, "list: every vocabulary as JSON", code == 0 and all(words.get(k) for k in ("moves", "enemies", "props", "items", "rules", "texts", "poses")))
+    code, out, _ = tool(["schema"])
+    try:
+        schema = json.loads(out)
+    except ValueError:
+        schema = {}
+    yes(c, "schema: a JSON Schema of game.json", code == 0 and "arenas" in schema.get("properties", {}) and "rules" in schema.get("$defs", {}))
+    code, _, err = tool(["list", "nonsense"])
+    yes(c, "a command not understood exits with 2", code == 2 and "nonsense" in err)
+
+    # the games that ship with the engine have nothing wrong with them (their code is built first, where there is any)
+    for g in GAMES:
+        folder = os.path.join(ROOT, "games", g)
+        if os.path.isdir(os.path.join(folder, "code")):
+            code, out, err = tool(["build", folder])
+            yes(c, f"build games/{g}: its C# compiles against the engine", code == 0, out + err)
+        code, out, _ = tool(["check", folder, "--json", "--strict"])
+        try:
+            rep = json.loads(out)
+        except ValueError:
+            rep = {"issues": [{"message": out[-200:]}]}
+        yes(c, f"check games/{g}: no errors, no warnings", code == 0 and rep.get("ok") is True, rep.get("issues"))
+
+    # a game.json full of mistakes: each one is found and named
+    code, out, _ = tool(["check", os.path.join(ROOT, "tests", "games", "broken"), "--json"])
+    try:
+        rep = json.loads(out)
+    except ValueError:
+        rep = {}
+    msgs = " | ".join(f"{i['where']}: {i['message']}" for i in rep.get("issues", []))
+    yes(c, "check: a broken game exits with 1", code == 1 and rep.get("ok") is False)
+    c.limit("check: mistakes found in the broken game", float(rep.get("errors", 0)), least=13)
+    for what, needle in (("a mistyped key is suggested", 'did you mean "title"'), ("a mistyped move is suggested", 'did you mean "Jab"'),
+                         ("a mistyped rule is suggested", 'did you mean "collect"'), ("a missing model is named", "models/nobody.glb"),
+                         ("a kind of enemy without a base is explained", '"base": "Thug"'), ("a hero placed outside the arena", "heroStart at [40, 0] is outside"),
+                         ("a pickup inside a crate", "inside a solid prop"), ("rules that cannot be won", "nowhere to get to")):
+        yes(c, "check: " + what, needle in msgs, msgs[:80])
+
+    # a character file: the skeleton is read and tied to the engine's bones
+    code, out, _ = tool(["inspect", os.path.join(BIN, "assets", "kit", "kabir.glb"), "--json"])
+    try:
+        m = json.loads(out)
+    except ValueError:
+        m = {}
+    yes(c, "inspect: a sample character is usable", code == 0 and m.get("usable") is True and m.get("character") is True)
+    yes(c, "inspect: every part of the body has a joint", m.get("rig") and all(m["rig"].get(k) for k in ("Hips", "Head", "LeftHand", "RightFoot")))
+    code, out, _ = tool(["inspect", os.path.join(BIN, "assets", "body.lbm")])
+    yes(c, "inspect: a file that is not a model exits with 1", code == 1)
+
+    # a new game from each template checks clean (without --strict: a template with code is not built yet)
+    work = os.path.join(WORK, "cli-new")
+    shutil.rmtree(work, ignore_errors=True)
+    for t in ("brawl", "duel", "trail"):
+        folder = os.path.join(work, t)
+        code, out, err = tool(["new", folder, "--template", t, "--title", "Test " + t])
+        code2, out2, _ = tool(["check", folder, "--json", "--strict"])
+        try:
+            rep = json.loads(out2)
+        except ValueError:
+            rep = {}
+        yes(c, f"new --template {t}: a game that checks clean", code == 0 and code2 == 0 and rep.get("title") == "Test " + t, (out + err + out2)[-200:])
+    folder = os.path.join(work, "coded")
+    code, out, err = tool(["new", folder, "--code"])
+    code2, out2, err2 = tool(["build", folder])
+    code3, out3, _ = tool(["check", folder, "--json", "--strict"])
+    yes(c, "new --code: the C# it writes builds and loads", code == 0 and code2 == 0 and code3 == 0 and "1 script" in out3, (out2 + err2 + out3)[-300:])
+    code, _, _ = tool(["new", folder])
+    yes(c, "new: a folder that has a game is left alone", code == 1)
+    c.secs = time.time() - t0
+    return c
+
+
+def samples():
+    """The games that ship with the engine, played through by the autopilot without a window: each must end as its
+    rules say - a trail followed to its end, a duel won, a yard crossed unseen, a guard who sees, waves held off by code."""
+    c = Check("samples")
+    g = lambda name: os.path.join(ROOT, "games", name)
+    tool(["build", g("holdout")])
+    runs = (
+        ("duel: the walk - three clues, then the marker", ["--game", g("duel"), "--autotest", "0", "90", "{out}"], r"result: victory .*collected 3 of 3"),
+        ("duel: the fight - one man, no gang, no clock", ["--game", g("duel"), "--autotest", "1", "200", "{out}", "--god"], r"result: victory"),
+        ("trail: evidence found and the gate reached", ["--game", g("trail"), "--autotest", "0", "150", "{out}", "--ghost"], r"result: victory .*collected 3 of 3; gang down 0"),
+        ("a guard who sees the hero ends the game", ["--game", os.path.join(ROOT, "tests", "games", "caught"), "--autotest", "0", "40", "{out}"], r"result: defeat \(caught\)"),
+        ("holdout: five waves sent in and counted by C#", ["--game", g("holdout"), "--autotest", "0", "330", "{out}", "--god"], r"result: victory .*gang down (\d+) of \1; game code errors 0"),
+    )
+    def one(i):
+        what, args, want = runs[i]
+        code, log, console, secs = engine(f"sample{i}", args, timeout=1500)
+        m = re.search(r"ENGINE result: .*", log)
+        return what, code, log, console, secs, bool(re.search(want, log)), m.group(0)[15:] if m else "no result"
+    with ThreadPoolExecutor(2) as pool:
+        for what, code, log, console, secs, ok, got in pool.map(one, range(len(runs))):
+            c.secs += secs
+            crashed = code != 0 or re.search(r"Unhandled exception|Exception:", console)
+            c.rows.append((ok and not crashed, what, got[:44] if not crashed else f"exit {code}", "as its rules say"))
+            c.failed |= not ok or bool(crashed)
+    return c
+
+
 CHECKS = {
     # name: (function, in the quick set)                                         sliding %, cm / s, shakes / s
     "gait":   (lab("gait",   ["--autotest", "0", "30", "{out}", "--lab", "--gait"],     0.5, 1.0, 0.20), True),
@@ -179,6 +312,8 @@ CHECKS = {
     "fights": (fights, False),
     "game":   (game, False),
     "arcade": (arcade, False),
+    "cli":    (cli, True),
+    "samples": (samples, False),
 }
 
 

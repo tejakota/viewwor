@@ -1,0 +1,86 @@
+{
+  // A campaign of chapters, each its own kind of play - made from this file alone:
+  //   1. a walk: follow the clues down a street at night to the place marked (no fight)
+  //   2. a duel: one man, built here as a kind of enemy of his own, with nobody else in the yard
+  // Run it:   ./run game games/duel        Check it:   ./run check games/duel
+  "title": "NIGHT SHIFT",
+
+  "hero": { "name": "KABIR", "model": "../../assets/kit/kabir.glb", "hp": 120 },
+
+  // a kind of enemy of this game's own: he fights as the built-in Brawler does, with these numbers and these blows
+  "enemies": {
+    "Bear": {
+      "base": "Brawler", "name": "THE BEAR", "model": "../../assets/kit/master.glb",
+      "hp": 320, "speed": 2.9, "scale": 1.1, "balance": 260, "resist": 0.4, "armor": 22, "block": 0.25,
+      "cooldown": [0.9, 1.7], "nerve": [0.85, 0.95],
+      "attacks": { "EHeavy": 3, "MasterHook": 2, "Shove": 2, "EKick": 1 },
+      "taunts": ["Is that all?", "Come closer, boy."]
+    }
+  },
+
+  // his heavy blow, slowed a little so that it can be read and stepped out of
+  "moves": { "EHeavy": { "startup": 0.7, "damage": 18 } },
+
+  "texts": {
+    "victory.title": "STILL STANDING",
+    "victory.text": "The street is quiet again.",
+    "defeat.title": "DOWN",
+    "defeat.text": "He was stronger tonight.",
+    "boss.intro": "",
+    "boss.stepsin": "You should not have come.",
+    "boss.stepsin.sub": "Nobody else is coming"
+  },
+
+  "arenas": [
+    {
+      "base": "empty", "id": "walk", "name": "HARBOUR ROAD", "place": "11:52 at night",
+      "blurb": "Somebody left a trail. Follow it.", "objective": "Follow the trail to the underpass",
+      "size": [44, 12],
+      "floor": { "surface": "asphalt", "color": [70, 72, 78] },
+      "walls": { "style": "brick", "height": 3 },
+      "light": { "preset": "night", "lamps": [
+        { "at": [-14, 4.5, 3], "range": 11, "power": 1.3 }, { "at": [-2, 4.5, -3], "range": 11, "power": 1.3 },
+        { "at": [10, 4.5, 3], "range": 11, "power": 1.3 }, { "at": [19, 4.5, -2], "range": 9, "color": [120, 230, 150], "power": 1.2 } ] },
+      "heroStart": [-19, 0],
+      "rules": { "win": "reach" },
+      "props": [
+        { "kind": "scooter", "at": [-15, 4] }, { "kind": "bin", "at": [-10, -4.6] }, { "kind": "stall", "at": [-5, 4.4], "yaw": 180 },
+        { "kind": "crate", "at": [1, -1.2] }, { "kind": "crate", "at": [1.9, -1.5] }, { "kind": "barrel", "at": [6, 3.4] },
+        { "kind": "cart", "at": [9, -3.6] }, { "kind": "bench", "at": [14, 4.9], "yaw": 180 }, { "kind": "tree", "at": [17, -4.5] }
+      ],
+      "pickups": [
+        { "at": [-12, -1.5], "title": "A HAIR CLIP", "text": "Hers. She came this way." },
+        { "at": [-1, 2.6], "title": "A TORN SLEEVE", "text": "Caught on the stall. Somebody was in a hurry." },
+        { "at": [11, 0.5], "title": "BOOT PRINTS", "text": "Big ones. They turn down towards the underpass." }
+      ],
+      "goal": { "at": [20, 0], "radius": 1.6, "label": "UNDERPASS" },
+      "triggers": [ { "at": [-6, 0], "radius": 3, "do": [ { "say": "Too quiet." } ] } ],
+      "story": [
+        { "text": "The call came at ten to midnight. No voice. Just breathing, and then the line went dead.",
+          "cast": [ { "who": "hero", "at": [-19, 0], "yaw": 90, "pose": "relaxed" } ],
+          "camera": { "from": [-16.2, 1.5, -2.6], "at": [-19, 1.3, 0], "fov": 40 } }
+      ]
+    },
+    {
+      "base": "empty", "id": "underpass", "name": "LINE 4 UNDERPASS", "place": "12:31",
+      "blurb": "One man is waiting. He is not here to talk.", "objective": "Beat the Bear",
+      "size": [18, 14],
+      "floor": { "surface": "concrete", "color": [96, 96, 100] },
+      "walls": { "style": "metal", "height": 5, "color": [70, 76, 84] },
+      "light": { "preset": "indoor", "lamps": [ { "at": [-4, 3.8, 0], "range": 10, "power": 1.4 }, { "at": [4, 3.8, 0], "range": 10, "power": 1.4, "color": [255, 170, 120] } ] },
+      "heroStart": [0, -4.5], "bossSpot": [0, 4],
+      "boss": "Bear", "roster": [],
+      "rules": { "win": "boss", "clock": 0, "reinforcements": [], "enemyDamage": [0.4, 0.5, 0.6], "heroDamage": [1.5, 1.3, 1.15] },
+      "props": [ { "kind": "barrel", "at": [-6.5, 4.5], "tint": [180, 40, 35] }, { "kind": "pallets", "at": [6.8, -4.6] }, { "kind": "crate", "at": [6.4, 4.8], "drop": "Pipe" } ],
+      "items": [ { "kind": "Pipe", "at": [-5, -3] } ],
+      "story": [
+        { "text": "The boot prints ended under Line 4. So did the light.",
+          "cast": [ { "who": "hero", "at": [0, -4.5], "pose": "guard" }, { "who": "Bear", "at": [0, 4], "yaw": 180, "pose": "armscrossed" } ],
+          "camera": { "from": [3.4, 1.5, -7.2], "at": [0, 1.3, 1], "fov": 44 } },
+        { "speaker": "THE BEAR", "text": "\"They told me you had never lost. I came a long way to see it.\"",
+          "cast": [ { "who": "Bear", "at": [0, 4], "yaw": 180, "pose": "looming" } ],
+          "camera": { "from": [0.5, 1.6, 1.4], "at": [0, 1.75, 4], "fov": 34 } }
+      ]
+    }
+  ]
+}

@@ -14,31 +14,33 @@ public partial class Game
 
     // ---------------------------------------------------------------- settings
     public Diff Difficulty = Diff.Normal;
-    public float TimeLimit => Difficulty switch { Diff.Easy => 240, Diff.Hard => 140, _ => 180 };
+    public float TimeLimit => Rules.At(Rules.Clock, Difficulty);
+    /// <summary>Whether this game has a clock at all (Rules.Clock 0 = none).</summary>
+    public bool HasClock => TimeLimit > 0;
     // ---- balance (tuned with the autopilot: see README "Balance"). LB_BALANCE="enemyDamage,heroDamage,enemyHP"
     // overrides all three for tuning runs.
     static readonly float[] balanceOverride = Environment.GetEnvironmentVariable("LB_BALANCE")?.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     /// <summary>Scales the gang's blows on Arjun.</summary>
-    public float EnemyDamage => balanceOverride?[0] ?? Difficulty switch { Diff.Easy => 0.3f, Diff.Hard => 0.4f, _ => 0.34f };
+    public float EnemyDamage => balanceOverride?[0] ?? Rules.At(Rules.EnemyDamage, Difficulty);
     /// <summary>Scales Arjun's blows on the gang.</summary>
-    public float HeroDamage => balanceOverride?[1] ?? Difficulty switch { Diff.Easy => 1.9f, Diff.Hard => 1.6f, _ => 1.72f };
+    public float HeroDamage => balanceOverride?[1] ?? Rules.At(Rules.HeroDamage, Difficulty);
     /// <summary>Scales the gang's health (Vicky and the Master included).</summary>
-    public float EnemyHP => balanceOverride?[2] ?? Difficulty switch { Diff.Easy => 0.8f, Diff.Hard => 0.95f, _ => 0.88f };
+    public float EnemyHP => balanceOverride?[2] ?? Rules.At(Rules.EnemyHP, Difficulty);
     /// <summary>How many men may come at him at once. It rises as the fight goes on: when the gang is down to its
     /// last few, in the last 45 seconds, and when nobody has thrown anything for 3 seconds (the bot's fights had
     /// 3-6 lulls of over 4 s each, the longest 6-17 s, and the same 2 attackers at the end as at the start).</summary>
     static readonly float[] aggrOverride = Environment.GetEnvironmentVariable("LB_AGGR")?.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-    public int MaxTokens => (aggrOverride != null ? (int)aggrOverride[0] : Difficulty switch { Diff.Easy => 2, Diff.Hard => 3, _ => 3 })
+    public int MaxTokens => (aggrOverride != null ? (int)aggrOverride[0] : Rules.At(Rules.Attackers, Difficulty))
         + (Escalated ? 1 : 0) + (Lull ? 1 : 0);
-    public float Aggression => (aggrOverride?[1] ?? Difficulty switch { Diff.Easy => 1.05f, Diff.Hard => 1.35f, _ => 1.15f })
+    public float Aggression => (aggrOverride?[1] ?? Rules.At(Rules.Aggression, Difficulty))
         * (1 + 0.3f * Urgency) * (Lull ? 1.4f : 1f);
     /// <summary>0 at the start of the fight, 1 at the time limit (or with the last of the gang left).</summary>
-    public float Urgency => MasterPhase || Arena == null ? 1 : MathF.Max(1 - TimeLeft / TimeLimit, GangTotal > 0 ? (float)GangDown / GangTotal : 0);
-    bool Escalated => !MasterPhase && (GangRemaining <= 3 || TimeLeft < 45);
+    public float Urgency => MasterPhase || Arena == null ? 1 : MathF.Max(HasClock ? 1 - TimeLeft / TimeLimit : 0, GangTotal > 0 && !Rules.Endless ? (float)GangDown / GangTotal : 0);
+    bool Escalated => !MasterPhase && (GangRemaining <= 3 && !Rules.Endless || HasClock && TimeLeft < 45);
     bool Lull => FightTime - LastEnemyAttack > 3f && IntroT > 4f;
     /// <summary>When any of the gang last started a blow (fight time).</summary>
     public float LastEnemyAttack;
-    int ActiveMax => Difficulty switch { Diff.Easy => 3, Diff.Hard => 5, _ => 4 };
+    int ActiveMax => Rules.At(Rules.Active, Difficulty);
 
     // ---------------------------------------------------------------- state
     public Screen Screen = Screen.Title;
@@ -55,7 +57,12 @@ public partial class Game
     public float TimeLeft, FightTime, IntroT, MasterT, EndT;
     public int GangTotal, GangDown;
     public string DefeatReason = "";
-    readonly Queue<EKind> queue = new();
+    readonly Queue<EnemyDef> queue = new();
+    /// <summary>What has been picked up in this fight, and how much there was to pick up (Arena.Pickups).</summary>
+    public int Collected, PickupsTotal;
+    /// <summary>Whether the arena's goal can be walked into yet (with things to collect: once they all are).</summary>
+    public bool GoalOpen => Arena?.Goal != null && Collected >= PickupsTotal;
+    string winTitle, winSub;
     float spawnT;
     int seed = 1;
     bool warned30, warned10, victoryPending, defeatPending;
@@ -79,8 +86,8 @@ public partial class Game
         if (!keep) foreach (var e in Enemies) if (e != Vicky) e.Removed = true;
         Items.RemoveAll(i => i.Holder != null && i.Holder != Hero);
         Enemy n;
-        if (kind == EKind.Vicky) { n = Vicky; n.Engaged = true; }
-        else { n = new Enemy(kind, seed++); Enemies.Add(n); Vicky.Pos = Arena.VickySpot; }
+        if (kind == EKind.Vicky && Vicky != null) { n = Vicky; n.Engaged = true; }
+        else { n = new Enemy(kind, seed++); Enemies.Add(n); if (Vicky != null) Vicky.Pos = Arena.VickySpot; }
         n.LabPuppet = true;
         n.Pos = pos; n.Facing = facing; n.Knock = Vector3.Zero; n.MoveVel = Vector3.Zero;
         n.SetState(FState.Idle);
@@ -146,6 +153,7 @@ public partial class Game
         arenaIndex = Math.Clamp(arenaIndex, 0, Arenas.All.Length - 1);      // (a game of fewer arenas than the built-in one)
         ArenaIndex = arenaIndex;
         Arena = Arenas.All[arenaIndex]();
+        Rules.Restore(); Arena.ArenaRules?.Invoke();
         FocusActive = false; focusOut = 0; Sfx.PitchScale = 1; Cam.CineSpeed = 1.5f;
         DodgeCineActive = false; dodgeOut = 0; focusReq = dodgeReq = 1; counterHitT = focusHitT = -1; lastBigCounter = -99;
         Fx.Clear();
@@ -153,29 +161,44 @@ public partial class Game
         Master = null; MasterPhase = false; Tokens = 0;
         foreach (var (k, p) in Arena.ItemSpawns) Items.Add(new Item(k, p));
         Hero = new Player { Pos = Arena.HeroStart };
+        if (GameDef.HeroHP > 0) Hero.MaxHP = Hero.HP = GameDef.HeroHP;
         // the heartbeat is heard once it pounds (~115 bpm on), louder as it climbs
         Hero.Stress.OnBeat = st => { if (Screen == Screen.Fight && st.HeartRate > 115) Sfx.Play("heart", Math.Clamp((st.HeartRate - 115) / 70, 0.15f, 0.95f), 0.9f + (st.HeartRate - 115) / 400); };
         Hero.Facing = U.YawTo(Arena.HeroStart, Arena.VickySpot);
         Cam.Snap(Hero); Cam.Yaw = Hero.Facing; Cam.Pitch = 0.3f; Cam.MasterMode = false; Cam.Cinematic = false; Cam.CineBlend = 0;
 
-        Vicky = new Enemy(EKind.Vicky, 0) { Pos = Arena.VickySpot };
-        Vicky.Facing = U.YawTo(Arena.VickySpot, Arena.HeroStart);
-        Vicky.SetState(FState.Spectate);
-        Enemies.Add(Vicky);
+        Vicky = null;
+        if (Rules.Boss)
+        {
+            Vicky = new Enemy(Arena.Boss ?? EnemyDef.All[EKind.Vicky], 0) { Pos = Arena.VickySpot, IsBoss = true };
+            Vicky.Facing = U.YawTo(Arena.VickySpot, Arena.HeroStart);
+            Vicky.SetState(FState.Spectate);
+            Enemies.Add(Vicky);
+        }
 
         foreach (var k in Arena.Roster) queue.Enqueue(k);
         GangTotal = Arena.Roster.Length; GangDown = 0;
+        Collected = 0; PickupsTotal = Arena.Pickups.Count; winTitle = winSub = null; goalSaid = alarmSaid = false;
+        foreach (var post in Arena.Guards)
+        {
+            var e = new Enemy(post.Kind, seed++) { Post = post, Pos = post.Route.Length > 0 ? post.Route[0] : Arena.RandomFreePoint() };
+            e.Facing = !float.IsNaN(post.Facing) ? post.Facing * MathF.PI / 180f : post.Route.Length > 1 ? U.YawTo(post.Route[0], post.Route[1]) : U.YawTo(e.Pos, Arena.HeroStart);
+            e.SetState(FState.Idle);
+            Arm(e); Enemies.Add(e); GangTotal++;
+        }
         TimeLeft = TimeLimit; FightTime = 0; IntroT = 0; MasterT = 0; EndT = 0; LastEnemyAttack = 0;
         warned30 = warned10 = victoryPending = defeatPending = false;
         spawnT = 0.6f;
-        Spawn(queue.Dequeue()); Spawn(queue.Dequeue());
+        for (int i = 0; i < 2 && queue.Count > 0; i++) Spawn(queue.Dequeue());
         Screen = Screen.Fight;
         Sfx.Music("fight");
         Sfx.Play("bell", 0.7f);
+        Scripts.Each(sc => sc.FightStart(this));
     }
 
-    void Spawn(EKind kind)
+    void Spawn(EnemyDef kind)
     {
+        if (Arena.Entrances.Count == 0) { SpawnEnemy(kind, Arena.RandomFreePoint()); return; }
         var ent = U.Pick(Arena.Entrances);
         var e = new Enemy(kind, seed++);
         var side = U.Right(U.YawTo(ent.from, ent.to));
@@ -184,19 +207,119 @@ public partial class Game
         e.Facing = U.YawTo(ent.from, ent.to);
         e.SetState(FState.Entering);
         e.IgnoreBounds = true;
-        if (e.Def.Weapons != null)
-        {
-            var it = new Item(U.Pick(e.Def.Weapons), e.Pos) { Holder = e };
-            e.Held = it; Items.Add(it);
-        }
+        Arm(e);
         Enemies.Add(e);
+    }
+
+    void Arm(Enemy e)
+    {
+        if (e.Def.Weapons == null || e.Def.Weapons.Length == 0) return;
+        var it = new Item(U.Pick(e.Def.Weapons), e.Pos) { Holder = e };
+        e.Held = it; Items.Add(it);
     }
 
     public void CallReinforcements(int n)
     {
-        for (int i = 0; i < n; i++) queue.Enqueue(i % 2 == 0 ? EKind.Thug : EKind.Runner);
+        var who = Rules.Reinforcements;
+        if (who.Length == 0) return;
+        for (int i = 0; i < n; i++) queue.Enqueue(who[i % who.Length]);
         GangTotal += n;
         spawnT = 0.3f;
+    }
+
+    // ---------------------------------------------------------------- for a game's code (GameScript)
+    /// <summary>Puts one more of a kind of enemy into the fight: through an entrance (the default), or standing at a spot.</summary>
+    public Enemy SpawnEnemy(EnemyDef kind, Vector3? at = null)
+    {
+        if (at is not { } pos) { Spawn(kind); return Enemies[^1]; }
+        var e = new Enemy(kind, seed++) { Pos = pos };
+        if (Hero != null) e.Facing = U.YawTo(pos, Hero.Pos);
+        e.SetState(FState.Idle);
+        Arm(e);
+        Enemies.Add(e);
+        return e;
+    }
+    public Enemy SpawnEnemy(string kind, Vector3? at = null) => SpawnEnemy(EnemyDef.Get(kind) ?? throw new ArgumentException($"no kind of enemy called {kind}"), at);
+
+    /// <summary>Adds men to the queue waiting to come in (counted in the gang's total).</summary>
+    public void QueueEnemies(params EnemyDef[] kinds) { foreach (var k in kinds) queue.Enqueue(k); GangTotal += kinds.Length; }
+
+    /// <summary>The fight is won (the victory screen follows after a breath). The texts replace "victory.title" / "victory.sub".</summary>
+    public void Win(string title = null, string sub = null)
+    {
+        if (victoryPending || defeatPending || Screen != Screen.Fight) return;
+        victoryPending = true; EndT = 0; winTitle = title; winSub = sub;
+        Fx.Slow(0.25f, 1.5f);
+        Sfx.Play("bell", 1f);
+        Sfx.Music(null);
+        Banner(title ?? Rules.T("victory.title"), sub ?? Rules.T("victory.sub"), U.C(255, 220, 90), 3f);
+        foreach (var o in Enemies) if (o.Alive && !o.Busy) o.SetState(FState.Taunt);
+    }
+
+    /// <summary>The fight is lost, whatever state the hero is in. reason: "gang", "master", "clock" or a text of the game's own.</summary>
+    public void Lose(string reason = "gang")
+    {
+        if (victoryPending || defeatPending || Screen != Screen.Fight) return;
+        BeginDefeat(reason);
+    }
+
+    /// <summary>Whether the fight is still being fought (not yet won or lost).</summary>
+    public bool Fighting => Screen == Screen.Fight && !victoryPending && !defeatPending;
+
+    /// <summary>Whether the hero is where guards cannot see him: in a hiding place and not running.</summary>
+    public bool HeroHidden => Hero != null && !Hero.Sprinting && Arena != null && Arena.Hides.Exists(h => h.Contains(Hero.Pos));
+    /// <summary>The surest any guard is that he has seen the hero (0..1); 0 with no guards on their rounds.</summary>
+    public float Suspicion { get { float m = 0; foreach (var e in Enemies) if (e.OnGuard && e.Alive) m = MathF.Max(m, e.Suspicion); return m; } }
+
+    /// <summary>A guard is sure he has seen the hero.</summary>
+    public void OnCaught(Enemy by)
+    {
+        if (!Fighting) return;
+        Scripts.Each(sc => sc.Caught(this, by));
+        if (!Fighting) return;
+        if (Rules.OnCaught == Caught.Lose)
+        {
+            Fx.Text(by.HeadPos + new Vector3(0, 0.4f, 0), Rules.T("guard.seen"), U.C(255, 80, 60), 26, 1.2f);
+            Lose("caught");
+            return;
+        }
+        // the alarm: he and every guard within earshot give up their rounds and fight
+        foreach (var e in Enemies) if (e.Post != null && !e.Alerted && (e == by || U.FlatDist(e.Pos, by.Pos) < 14f)) { e.Alerted = true; e.Suspicion = 1; e.Cooldown = U.F(0.3f, 0.9f); }
+        if (!alarmSaid) { alarmSaid = true; Banner(Rules.T("guard.seen"), Rules.T("guard.alarm"), U.C(255, 80, 60), 2.2f); Sfx.Play("bell", 0.7f, 1.2f); Sfx.Music("tense"); }
+    }
+
+    bool goalSaid, alarmSaid;
+    void UpdateObjectives()
+    {
+        if (!Fighting || Hero == null || !Hero.Alive) return;
+        foreach (var tr in Arena.Triggers)
+        {
+            if (tr.Fired && tr.Once || tr.NeedsAll && Collected < PickupsTotal) continue;
+            bool inside = U.FlatDist(tr.Pos, Hero.Pos) < tr.Radius;
+            if (inside && !tr.Fired) { tr.Fired = true; tr.Do?.Invoke(this); Scripts.Each(sc => sc.Trigger(this, tr)); if (!Fighting) return; }
+            else if (!inside && !tr.Once) tr.Fired = false;
+        }
+        foreach (var p in Arena.Pickups)
+        {
+            if (p.Taken || U.FlatDist(p.Pos, Hero.Pos) > p.Radius + Hero.Radius) continue;
+            p.Taken = true; Collected++;
+            if (p.Heal > 0) Hero.HP = MathF.Min(Hero.MaxHP, Hero.HP + p.Heal);
+            Sfx.Play("ding", 0.6f, 1.1f + 0.04f * Collected);
+            Fx.Spark(p.Pos + new Vector3(0, 0.9f, 0), p.Color, 14, 3.5f);
+            Fx.Text(p.Pos + new Vector3(0, 1.6f, 0), p.Label ?? $"{Collected} / {PickupsTotal}", p.Color, 20, 0.9f);
+            if (p.Title != null || p.Text != null) Banner(p.Title ?? "", p.Text ?? "", p.Color, 3.6f);
+            Scripts.Each(sc => sc.Pickup(this, p));
+        }
+        if (Rules.Win == WinBy.Collect && PickupsTotal > 0 && Collected >= PickupsTotal) { Win(); return; }
+        if (Arena.Goal is { } goal)
+        {
+            if (GoalOpen && !goalSaid && PickupsTotal > 0) { goalSaid = true; Banner(Rules.T("goal.open"), "", goal.Color, 2f); Sfx.Play("ding", 0.8f, 0.8f); }
+            if (GoalOpen && U.FlatDist(goal.Pos, Hero.Pos) < goal.Radius)
+            {
+                Scripts.Each(sc => sc.Goal(this));
+                if (Rules.Win == WinBy.Reach) Win();
+            }
+        }
     }
 
     // ---------------------------------------------------------------- fight update
@@ -222,22 +345,28 @@ public partial class Game
         if (IntroT < 2.6f)
         {
             Cam.Cinematic = true;
-            var v = Vicky;
+            Fighter v = Vicky ?? (Fighter)Hero;
             Cam.CinePos = v.Pos + v.Fwd * 2.6f + U.Right(v.Facing) * 0.9f + new Vector3(0, 1.75f, 0);
             Cam.CineTarget = v.HeadPos - new Vector3(0, 0.15f, 0);
             Cam.CineFov = 45;
-            if (IntroT > 0.25f && IntroT - realDt <= 0.25f) Vicky.Say("Get him, boys!", 3);
+            if (IntroT > 0.25f && IntroT - realDt <= 0.25f && Rules.T("boss.intro") is { Length: > 0 } line) Vicky?.Say(line, 3);
         }
         else if ((!MasterPhase || MasterT > 3.2f) && !defeatPending && !FocusActive && !DodgeCineActive) Cam.Cinematic = false;
-        if (IntroT > 2.6f && IntroT - realDt <= 2.6f) Banner("FIGHT!", $"Take down the gang before {GameDef.NameOf("master", "the Master")} arrives", U.C(255, 210, 80), 1.6f);
+        if (IntroT > 2.6f && IntroT - realDt <= 2.6f) Banner(Rules.T("fight.title"), Rules.T("fight.sub." + Rules.Win.ToString().ToLowerInvariant()), U.C(255, 210, 80), 1.6f);
 
         // ---- clock
-        if (controls && !MasterPhase)
+        if (controls && !MasterPhase && HasClock)
         {
             TimeLeft -= dt;
-            if (!warned30 && TimeLeft <= 30) { warned30 = true; Banner("30 SECONDS", "The Master is on his way", U.C(255, 80, 60), 2f); Sfx.Music("tense"); }
+            if (!warned30 && TimeLeft <= 30) { warned30 = true; Banner(Rules.T("clock.30"), Rules.OnTimeUp == TimeUp.Master ? Rules.T("clock.30.sub") : "", U.C(255, 80, 60), 2f); Sfx.Music("tense"); }
             if (!warned10 && TimeLeft <= 10) { warned10 = true; Banner("10", "", U.C(255, 60, 50), 0.8f); }
-            if (TimeLeft <= 0) { TimeLeft = 0; StartMasterPhase(); }
+            if (TimeLeft <= 0)
+            {
+                TimeLeft = 0;
+                if (Rules.OnTimeUp == TimeUp.Master) StartMasterPhase();
+                else if (Rules.OnTimeUp == TimeUp.Victory) Win();
+                else Lose("clock");
+            }
         }
         if (MasterPhase) MasterT += realDt;
 
@@ -245,12 +374,14 @@ public partial class Game
         if (!MasterPhase && !victoryPending && !Lab)
         {
             spawnT -= dt;
+            if (queue.Count == 0 && Rules.Endless && Arena.Roster.Length > 0 && !defeatPending) foreach (var k in Arena.Roster) { queue.Enqueue(k); GangTotal++; }
             if (queue.Count > 0 && GangActive < ActiveMax && spawnT <= 0) { Spawn(queue.Dequeue()); spawnT = 1.1f; }
-            if (Vicky.State == FState.Spectate && GangRemaining == 0) EngageVicky();
+            if (Vicky != null && Vicky.State == FState.Spectate && GangRemaining == 0) EngageVicky();
         }
 
         // ---- fighters
         Hero.In = controls && Hero.State != FState.KO ? input : default;
+        if (!Rules.HeroAttacks) { Hero.In.Light = Hero.In.Heavy = Hero.In.Focus = false; }
         Hero.CamYaw = Cam.Yaw;
         if (dt > 0)
         {
@@ -289,15 +420,16 @@ public partial class Game
         }
         Enemies.RemoveAll(e => e.Removed);
         UpdatePrompt();
+        if (dt > 0) { UpdateObjectives(); if (Fighting) Scripts.Each(sc => sc.Tick(this, dt)); }
 
         // ---- results
-        if (!Hero.Alive && !defeatPending && Hero.State == FState.KO) BeginDefeat();
+        if (!Hero.Alive && !defeatPending && !victoryPending && Hero.State == FState.KO) BeginDefeat(MasterPhase ? "master" : "gang");
         if (victoryPending || defeatPending)
         {
             EndT += realDt;
             if (victoryPending && EndT > 1.6f && Hero.Alive && Hero.State != FState.Victory && !Hero.Busy) { Hero.SetState(FState.Victory); Hero.MoveVel = Vector3.Zero; }
             if (victoryPending && EndT > 4.2f) FinishVictory();
-            if (defeatPending && EndT > 5.0f) { Screen = Screen.Defeat; MenuIndex = 0; Sfx.Music(null); }
+            if (defeatPending && EndT > 5.0f) { Screen = Screen.Defeat; MenuIndex = 0; Sfx.Music(null); Scripts.Each(sc => sc.FightEnd(this, false)); }
         }
 
         // ---- camera
@@ -645,8 +777,8 @@ public partial class Game
         Vicky.Engaged = true;
         Vicky.SetState(FState.Idle);
         Vicky.Cooldown = 1.2f;
-        Vicky.Say("Fine. I'll do it myself.", 3);
-        Banner(GameDef.NameOf("boss", "VICKY") + " STEPS IN", "Take him down and it's over", U.C(255, 90, 70), 2.2f);
+        if (Rules.T("boss.stepsin") is { Length: > 0 } line) Vicky.Say(line, 3);
+        Banner(Rules.T("boss.stepsin.title"), Rules.T("boss.stepsin.sub"), U.C(255, 90, 70), 2.2f);
         Sfx.Play("ding", 0.8f, 0.8f);
     }
 
@@ -654,7 +786,7 @@ public partial class Game
     {
         MasterPhase = true; MasterT = 0; Tokens = 0;
         foreach (var e in Enemies) { if (e.HasToken) e.HasToken = false; }
-        Banner("TIME'S UP", "THE MASTER HAS ARRIVED", U.C(255, 60, 50), 3.2f);
+        Banner(Rules.T("timeup.title"), Rules.T("timeup.sub"), U.C(255, 60, 50), 3.2f);
         Sfx.Play("bell", 0.9f, 0.85f);
         Sfx.Music("master");
 
@@ -684,11 +816,12 @@ public partial class Game
         Fx.Slow(0.4f, 0.8f);
     }
 
-    void BeginDefeat()
+    void BeginDefeat(string reason)
     {
         if (FocusActive) EndFocus();
         defeatPending = true; EndT = 0;
-        DefeatReason = MasterPhase ? "master" : "gang";
+        DefeatReason = reason;
+        if (Hero.Alive && Hero.State != FState.KO) { Hero.MoveVel = Vector3.Zero; Hero.In = default; }
         Fx.Slow(0.3f, 1.4f);
         Sfx.Play("boom", 1f, 0.7f);
         if (MasterPhase && Master != null) Master.SetState(FState.Victory);
@@ -707,6 +840,7 @@ public partial class Game
     void FinishVictory()
     {
         Screen = Screen.Victory; MenuIndex = 0;
+        Scripts.Each(sc => sc.FightEnd(this, true));
         float prev = Best.TryGetValue(Arena.Id, out var b) ? b : -1;
         if (TimeLeft > prev) { Best[Arena.Id] = TimeLeft; SaveBest(); NewRecord = true; } else NewRecord = false;
         Sfx.Music("menu");
@@ -715,17 +849,13 @@ public partial class Game
     public void OnEnemyKO(Enemy e)
     {
         Hero.KOs++;
-        if (e.IsBoss)
+        Scripts.Each(sc => sc.KO(this, e));
+        if (e == Vicky)
         {
-            if (!victoryPending)
+            if (!victoryPending && Rules.Win == WinBy.Boss)
             {
-                victoryPending = true; EndT = 0;
-                Fx.Slow(0.25f, 1.5f);
-                Sfx.Play("bell", 1f);
-                Sfx.Music(null);
-                Banner("GANG DOWN", "Vicky is finished", U.C(255, 220, 90), 3f);
-                Fx.Say(e, "The Master... will hear about this...", 3.5f);
-                foreach (var o in Enemies) if (o.Alive && !o.IsBoss) { o.SetState(FState.Taunt); }
+                Win();
+                if (Rules.T("boss.down") is { Length: > 0 } line) Fx.Say(e, line, 3.5f);
             }
         }
         else
@@ -734,6 +864,7 @@ public partial class Game
             Sfx.Play("ding", 0.35f, U.F(0.95f, 1.1f));
             // the last of the gang goes down: the fight stops for a breath before Vicky steps in
             if (GangRemaining == 0 && !MasterPhase && !DodgeCineActive && !FocusActive) { Fx.Slow(0.22f, 1.1f); Cam.OnKnockout(); }
+            if (Rules.Win == WinBy.Gang && GangRemaining == 0 && !Rules.Endless) Win();
         }
     }
 
@@ -810,7 +941,8 @@ public partial class Game
     }
 
     // ---------------------------------------------------------------- save
-    string SavePath => Path.Combine(GamePaths.Root, "lastbell_save.txt");
+    // (a game from a folder keeps its records in a file of its own, named after its folder)
+    string SavePath => Path.Combine(GamePaths.Root, GameDef.Active ? "save_" + new string(Path.GetFileName(GameDef.Dir).Where(char.IsLetterOrDigit).ToArray()) + ".txt" : "lastbell_save.txt");
     void LoadSave()
     {
         try

@@ -16,13 +16,15 @@
     <!-- the engine's assets (sample models, captured motion, sounds, environment) -->
     <None Include="assets/**" CopyToOutputDirectory="PreserveNewest" />
     <!-- games made from folders: the build output can start one too (./run game games/starter) -->
-    <None Include="games/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="games/**" Exclude="games/**/code/bin/**;games/**/code/obj/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- the Android port lives in android/ and builds from its own project file -->
     <Compile Remove="android/**" />
     <None Remove="android/**" />
+    <!-- a game's own code (games/<name>/code) builds from its own project, against the engine -->
+    <Compile Remove="games/**" />
     <Compile Remove="tools/**" />
     <Compile Remove="tests/**" />
   </ItemGroup>

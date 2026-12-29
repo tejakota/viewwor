@@ -1,0 +1,16 @@
+{
+  // test fixture: every line here is wrong in a way `viewwor check` must report
+  "titel": "BROKEN",
+  "hero": { "name": "X", "model": "models/nobody.glb" },
+  "enemies": { "Ninja": { "hp": 50 }, "Thug": { "attacks": { "EPunsh": 2 }, "speed": "fast" } },
+  "moves": { "Jabb": { "damage": 5 } },
+  "rules": { "win": "colect", "clock": 60 },
+  "texts": { "victory.titel": "WON" },
+  "arenas": [
+    { "base": "empty", "size": [12, 10], "heroStart": [40, 0], "roster": ["Thug", "Wizard"],
+      "floor": { "surface": "lava" },
+      "props": [ { "kind": "crate", "at": [0, 0] }, { "kind": "sofa", "at": [1, 1] } ],
+      "pickups": [ { "at": [0, 0] } ],
+      "rules": { "win": "reach" } }
+  ]
+}

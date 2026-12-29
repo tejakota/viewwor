@@ -1,0 +1,8 @@
+{
+  // test fixture: a guard looks straight at the hero from four metres - the game must be lost, "caught"
+  "title": "CAUGHT",
+  "rules": { "win": "reach", "heroAttacks": false },
+  "arenas": [ { "base": "empty", "size": [14, 10], "heroStart": [0, -2],
+    "goal": { "at": [0, 4] },
+    "guards": [ { "at": [0, 2], "facing": 180, "sight": 8, "notice": 0.8 } ] } ]
+}

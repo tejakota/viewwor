@@ -1,45 +1,104 @@
 # viewwor
 
-A small game engine in C# (.NET 8 and raylib) for third-person, hand-to-hand fighting games, built so that
-**a game is a folder of 3D models and one JSON file**. You bring rigged characters and props; the engine brings the
-motion, the physics, the opponents, the camera and the screens.
+A game engine in C# (.NET 8 and raylib) that is driven from files and the command line: **a game is a folder - a
+JSON file, 3D models and, when it wants rules of its own, C# code** - and everything about it short of playing it
+is a command that needs no window. You bring rigged characters and props; the engine brings the motion, the
+physics, the opponents, the camera and the screens.
 
-    ./run                         # build, then play the sample game
-    ./run game games/starter      # a game made from a folder: games/starter/game.json
-    ./run test                    # the engine's checks (what CI runs)
-    ./run help                    # everything else: labs, films, packages, Android
+    ./run                             # build, then play the built-in game
+    ./run new games/mygame            # a game to start from   (--template brawl | duel | trail | holdout, --code)
+    ./run check games/mygame          # what is wrong with it: no window, exit code for CI, --json
+    ./run game games/mygame           # play it (builds its code first, if it has any)
+    ./run inspect models/hero.glb     # what is in a model, and whether the engine can rig it
+    ./run list props                  # the words game.json knows: props, moves, enemies, rules, texts ...
+    ./run test                        # the engine's checks (what CI runs)
+    ./run help                        # everything else: schema, doctor, labs, films, packages, Android
 
 Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download). `./run` is a bash script (Linux, macOS, Git Bash or
-WSL on Windows); without bash: `dotnet run -c Release -- --game games/starter`.
+WSL on Windows); without bash: `dotnet run -c Release -- --game games/starter`, `dotnet run -c Release -- check games/starter`.
 
-## A game from models
+## The kinds of game it makes
+
+Third-person, on foot, in an enclosed place a few tens of metres across. Four games ship in `games/`, one of each
+kind; three need no code at all.
+
+| | made from | what it is |
+|---|---|---|
+| `games/starter` | `game.json` | **a brawl**: one against a gang, a boss who steps in, a clock |
+| `games/duel` | `game.json` | **a campaign of chapters**: a walk down a night street following clues to a marker, then a fight with one man - a kind of enemy of the game's own, with his own numbers and blows |
+| `games/trail` | `game.json` | **stealth, no blows**: guards walk their rounds and see in a cone; hiding places; evidence to find; a gate to reach unseen |
+| `games/holdout` | `game.json` + 80 lines of C# | **rules written in code**: waves sent in by a script, a score kept and drawn, an enemy with a mind of its own |
 
 ```jsonc
-// games/mygame/game.json
+// games/mygame/game.json - a yard to cross without being seen
 {
-  "title": "BACK STREET",
-  "hero":  { "name": "KABIR",    "model": "models/kabir.glb" },
-  "boss":  { "name": "THE BOSS", "model": "models/boss.glb" },
-  "enemies": {
-    "Thug":   { "name": "Lookout", "models": ["models/a.glb", "models/b.glb"] },
-    "Runner": { "name": "Runner",  "models": ["models/c.glb"] }
-  },
-  "arenas": [
-    { "base": 2, "name": "BACK STREET", "place": "behind the market",
-      "roster": ["Thug", "Runner", "Thug"],
-      "props": [ { "model": "props/cart.glb", "at": [3.5, -2], "size": [1.6, 1.2, 0.9], "solid": true } ] }
-  ]
+  "title": "THE MILL YARD",
+  "hero":  { "name": "MEERA", "model": "models/meera.glb" },
+  "enemies": { "Watchman": { "base": "Thug", "name": "Watchman", "weapons": ["Lathi"] } },
+  "rules": { "win": "reach", "heroAttacks": false, "caught": "lose" },
+  "arenas": [ {
+    "base": "empty", "size": [36, 24],
+    "floor": { "surface": "dirt" }, "walls": { "style": "brick" }, "light": { "preset": "night" },
+    "props":   [ { "kind": "pallets", "at": [-10, -4] }, { "kind": "cabin", "at": [10, 6], "yaw": 90 } ],
+    "hides":   [ { "at": [-8, 2.5], "size": [3, 2.4] } ],
+    "pickups": [ { "at": [5, -9.5], "title": "A RECEIPT", "text": "Paid in advance." } ],
+    "guards":  [ { "kind": "Watchman", "route": [[-6, 9.5], [-6, -6], [-12, -6]], "sight": 7 } ],
+    "goal":    { "at": [16, 9.8], "label": "GATE" }
+  } ]
 }
 ```
+
+`game.json` says who is in the game and what they look like (`hero`, `boss`, `enemies` - the built-in kinds
+changed, and kinds of your own), what their blows do (`moves`), what wins and loses (`rules`: beat the boss, beat
+everyone, survive the clock, collect, reach a place, or leave it to code), where it happens (`arenas`: a built-in
+one changed, or built from nothing - floor, walls, light, props, pickups, a goal, guards, hiding places, triggers),
+what is told before it (`story`) and the words on the screens (`texts`). **`docs/GAMES.md`** is the reference.
 
 A character is a rigged humanoid `.glb` in a T-pose. Joint names from Mixamo, Unity Humanoid / VRM / VRoid, the
 Unreal mannequin and Blender are recognised; the engine ties the file's joints to its own skeleton and moves the
 body with its own motion, so any character that loads makes every move the engine has.
-**`docs/GAMES.md`** has the whole format, what a model must be, and what needs C# instead.
 
-What this is and is not: one kind of game - a hero against groups, on foot, with fists, feet and what lies about,
-in an enclosed place. `game.json` changes who is in it, how they look, where it happens and who is fought. It does
-not make a shooter, a racer or an open world.
+## Checked from the command line
+
+    $ ./run check games/mygame
+      error   $.enemies.Thug.attacks.EPunsh
+              no move called EPunsh - did you mean "EPunch"? (`viewwor list moves` prints them)
+      error   $.arenas[0]
+              pickups[0] at [0, 0] is inside a solid prop at [0, 0]: nobody can get to it
+      error   $.arenas[0]
+              "win": "reach" with nowhere to get to: give the arena a "goal"
+      warning $.titel
+              not something the engine reads here - did you mean "title"?
+
+`check` reads the game with the same code the engine does, then builds every arena and looks at what the engine
+would not complain about until someone played it: things placed outside the arena or inside a crate, characters it
+cannot rig, rules that cannot be won. `inspect` shows which of a model's joints the engine ties to which of its
+bones. `list` prints the engine's own tables; `schema` turns them into a JSON Schema so an editor completes
+`game.json` as you type. Every command takes `--json` and exits 0, 1 or 2. **`docs/CLI.md`**.
+
+## Rules in C#
+
+```csharp
+public class Holdout : GameScript
+{
+    public override void Load()
+    {
+        var jackal = EnemyDef.Register("Jackal", basedOn: "Runner");
+        jackal.HP = 40; jackal.Speed = 4.8f;
+        jackal.Brain = (e, dt) => ...;                 // his own mind; false hands the step back to the engine's AI
+    }
+    public override void Tick(Game g, float dt)
+    {
+        if (g.GangRemaining == 0) { if (wave == 5) g.Win("HELD", $"{score} points"); else NextWave(g); }
+    }
+    public override void KO(Game g, Enemy e) => score += 100;
+    public override void DrawHud(Game g, float time) => Raylib.DrawText($"{score}", 600, 46, 40, Color.Gold);
+}
+```
+
+`./run new games/mygame --code` writes the project; `./run game` builds and loads it. A script hears of every
+fight starting, every step, blow, knockout, pickup, trigger and guard's alarm, can spawn and queue enemies, win or
+lose the game, draw in the world and over the HUD, and use anything public in the engine. **`docs/CODE.md`**.
 
 ## What the engine does
 
@@ -87,16 +146,29 @@ each number is taken.
 - Character files straight out of Mixamo, VRoid, Unreal or a generator such as Meshy were not tested; the loader was
   tested with the sample files and with one rewritten to another tool's conventions.
 
+- **It is one kind of place:** an enclosed, flat arena a few tens of metres across, seen from behind a hero on
+  foot. Nobody jumps or climbs; there is no second floor, no vehicle, no gun. Brawls, duels, chases, stealth and
+  collecting fit; a platformer, a shooter, a racer or an open world do not.
+- **The sample games were finished by an autopilot, not tuned by a player.** `./run test samples` shows that each
+  can be won and ends as its rules say. Whether the stealth yard is too easy or the duel too hard has not been
+  judged by anyone playing it.
+- **Guards are simple.** They see in a cone and through nothing solid, grow sure over a second or so, and then the
+  game is lost or they fight. They do not hear, search, or go and look at where they last saw something.
+- **A game's code was run on Linux only,** and not at all on Android.
+
 ## Layout
 
     src/            the engine (C#): Core (rendering, input, sound, physics constants), Fighters (skeleton, motion,
-                    feet, blows, character files), Game (rules, contact, audit, labs), World (arenas, props)
+                    feet, blows, character files), Game (rules, game.json, contact, audit, labs), World (arenas, props,
+                    pickups, guards)
     assets/         the sample game's models, captured motion, sounds, environment
-    games/starter/  a game made from a folder
+    src/Cli/        the command line: new, check, inspect, list, schema, build, doctor
+    src/Api/        GameScript: what a game's own code derives from
+    games/          four games made from folders - starter, duel, trail, holdout (with code) - and the templates of `new`
     android/        the Android project
-    tests/          check_engine.py - what `./run test` runs
+    tests/          check_engine.py - what `./run test` runs; tests/games: a broken game and a guard who sees
     tools/          Blender scripts that build characters, clips and environment assets
-    docs/           GAMES, PHYSICS, TESTING, DEVICES, MODEL_FORMAT
+    docs/           GAMES, CLI, CODE, PHYSICS, TESTING, DEVICES, MODEL_FORMAT
     run             one command for everything
 
 ## Licence

@@ -116,7 +116,12 @@ jobs:
         run: |
           set -e
           test -f "games/$GAME/game.json" || { echo "no games/$GAME/game.json"; exit 1; }
+          # a game with code of its own (code/*.csproj): compiled against the engine just published
+          if ls "games/$GAME"/code/*.csproj >/dev/null 2>&1; then
+            dotnet build "games/$GAME"/code/*.csproj -c Release -v quiet "-p:ViewworDir=$PWD/publish" -p:EnableSourceControlManagerQueries=false
+          fi
           rm -rf publish/game && cp -R "games/$GAME" publish/game
+          rm -rf publish/game/code/obj
           echo "### Packaged game: $GAME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sanity-check publish output

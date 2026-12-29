@@ -33,6 +33,7 @@ public partial class Game
 
     Arena ShowArena(int i)
     {
+        i = Math.Clamp(i, 0, Arenas.All.Length - 1);
         if (!showcaseArenas.TryGetValue(i, out var a)) { a = Arenas.All[i](); showcaseArenas[i] = a; }
         return a;
     }
@@ -56,7 +57,7 @@ public partial class Game
                     switch (MenuIndex)
                     {
                         // (a game made from a folder has no story slides of its own yet: straight to its arenas)
-                        case 0: if (GameDef.Active) { Screen = Screen.Select; break; } Screen = Screen.Story; StoryIndex = 0; storyType = 0; break;
+                        case 0: PlayStory(Story.Slides); break;
                         case 1: Screen = Screen.Select; break;
                         case 2: Screen = Screen.Controls; break;
                         case 3: OpenSettings(Screen.Title); break;
@@ -68,15 +69,15 @@ public partial class Game
             case Screen.Story:
             {
                 storyType += dt * 38;
-                var slide = Story.Slides[StoryIndex];
-                if (input.Back) { Screen = Screen.Select; Sfx.Play("ui"); break; }
+                var slide = storyNow[StoryIndex];
+                if (input.Back) { Sfx.Play("ui"); StoryDone(); break; }
                 if (input.Confirm || IsMouseButtonPressed(MouseButton.Left))
                 {
                     if (storyType < slide.Text.Length) storyType = slide.Text.Length;
                     else
                     {
                         StoryIndex++; storyType = 0; Sfx.Play("ui");
-                        if (StoryIndex >= Story.Slides.Count) { Screen = Screen.Select; StoryIndex = 0; Sfx.Play("bell", 0.6f); }
+                        if (StoryIndex >= storyNow.Count) { StoryIndex = 0; Sfx.Play("bell", 0.6f); StoryDone(); }
                     }
                 }
                 break;
@@ -88,7 +89,7 @@ public partial class Game
                 if (input.Up) { Difficulty = (Diff)Math.Max(0, (int)Difficulty - 1); Sfx.Play("ui"); }
                 if (input.Down) { Difficulty = (Diff)Math.Min(2, (int)Difficulty + 1); Sfx.Play("ui"); }
                 if (input.Back) { Screen = Screen.Title; Sfx.Play("ui"); }
-                if (input.Confirm) { Sfx.Play("confirm"); StartFight(ArenaIndex); }
+                if (input.Confirm) { Sfx.Play("confirm"); EnterArena(ArenaIndex); }
                 break;
             }
             case Screen.Controls:
@@ -126,7 +127,7 @@ public partial class Game
                     int k = Screen == Screen.Victory ? MenuIndex : MenuIndex + 1;
                     switch (k)
                     {
-                        case 0: StartFight((ArenaIndex + 1) % Arenas.All.Length); break;
+                        case 0: EnterArena((ArenaIndex + 1) % Arenas.All.Length); break;
                         case 1: StartFight(ArenaIndex); break;
                         case 2: Screen = Screen.Select; Sfx.Music("menu"); break;
                         case 3: Screen = Screen.Title; Sfx.Music("menu"); break;
@@ -171,7 +172,7 @@ public partial class Game
             a.DrawProps(t, cam.Position, !shadow);
             foreach (var it in Items) it.DrawWorld(t);
             foreach (var f in Fighters) f.Draw();
-            if (!shadow) Fx.Draw3D();
+            if (!shadow) { DrawObjectives(t); Fx.Draw3D(); }
         }
         var center = new Vector3((a.MinX + a.MaxX) / 2, 0, (a.MinZ + a.MaxZ) / 2);
         float extent = MathF.Max(a.MaxX - a.MinX, a.MaxZ - a.MinZ) + 10;
@@ -358,7 +359,7 @@ public partial class Game
         Txt(Hero.Exhausted ? "WINDED - BREATHE" : "STAMINA", 378, 70, Hero.Exhausted ? 15 : 12, Hero.Exhausted ? U.Mix(U.C(255, 160, 80), U.C(255, 90, 60), wpulse) : U.C(170, 200, 230));
         bool canFocus = Hero.Focus >= Player.FocusCost;
         Bar(30, 87, 340, 6, Hero.Focus / 100f, canFocus ? U.C(255, 200, 70) : U.C(150, 120, 60), U.C(40, 40, 40, 200));
-        Txt("FOCUS  [Q] + attack", 378, 83, 12, canFocus ? U.C(255, 210, 110) : U.C(150, 130, 100));
+        if (Rules.HeroAttacks) Txt("FOCUS  [Q] + attack", 378, 83, 12, canFocus ? U.C(255, 210, 110) : U.C(150, 130, 100));
         if (Hero.Held != null)
         {
             var it = Hero.Held;
@@ -367,16 +368,16 @@ public partial class Game
         }
 
         // clock
-        if (!MasterPhase)
+        if (!MasterPhase && HasClock)
         {
             bool danger = TimeLeft <= 30;
             float pulse = danger ? 0.5f + 0.5f * MathF.Sin(t * (TimeLeft < 10 ? 14 : 7)) : 0;
             DrawRectangle(W / 2 - 95, 12, 190, 66, U.C(0, 0, 0, 170));
             if (danger) DrawRectangleLines(W / 2 - 95, 12, 190, 66, U.Alpha(U.C(255, 50, 40), pulse));
             Txt(U.Clock(TimeLeft), W / 2, 16, 54, danger ? U.Mix(U.C(255, 255, 255), U.C(255, 60, 50), pulse) : Color.White, 1);
-            Txt("BEFORE " + GameDef.NameOf("master", "THE MASTER") + " ARRIVES", W / 2, 82, 14, U.C(255, 200, 120), 1);
+            Txt(Arena.Objective ?? Rules.T(Rules.OnTimeUp == TimeUp.Master ? "clock.label" : Rules.OnTimeUp == TimeUp.Victory ? "clock.label.survive" : "clock.label.plain"), W / 2, 82, 14, U.C(255, 200, 120), 1);
         }
-        else
+        else if (MasterPhase)
         {
             DrawRectangle(W / 2 - 170, 12, 340, 66, U.C(40, 0, 0, 190));
             Txt("THE MASTER", W / 2, 18, 34, U.C(255, 70, 60), 1);
@@ -385,15 +386,18 @@ public partial class Game
 
         // gang counter
         int left = GangRemaining;
-        Txt("GANG LEFT", W - 30, 18, 20, U.C(255, 200, 120), 2);
-        Txt($"{left} / {GangTotal}", W - 30, 42, 40, Color.White, 2);
-        if (Vicky != null && Vicky.Alive && !Vicky.Engaged && !MasterPhase) Txt(GameDef.NameOf("boss", "VICKY") + " IS WATCHING", W - 30, 86, 14, U.C(255, 120, 100), 2);
+        if (GangTotal > 0 && ShowGang)
+        {
+            Txt(Rules.T(Arena.Roster.Length == 0 && Vicky == null ? "guards.label" : "gang.label"), W - 30, 18, 20, U.C(255, 200, 120), 2);
+            Txt(Rules.Endless ? $"{GangDown}" : $"{left} / {GangTotal}", W - 30, 42, 40, Color.White, 2);
+        }
+        if (Vicky != null && Vicky.Alive && !Vicky.Engaged && !MasterPhase) Txt(Rules.T("boss.watching"), W - 30, 86, 14, U.C(255, 120, 100), 2);
 
         // boss bar
         if (Vicky != null && Vicky.Engaged && Vicky.State != FState.KO && !MasterPhase)
         {
             int bw = Math.Min(620, W - 200);
-            Txt(GameDef.NameOf("boss", "VICKY"), W / 2, H - 92, 22, U.C(255, 120, 100), 1);
+            Txt(Vicky.Name.ToUpperInvariant(), W / 2, H - 92, 22, U.C(255, 120, 100), 1);
             Bar(W / 2 - bw / 2, H - 64, bw, 14, Vicky.HP / Vicky.MaxHP, U.C(210, 40, 40), U.C(40, 20, 20, 210));
         }
 
@@ -406,6 +410,8 @@ public partial class Game
 
         // prompt
         if (Prompt.Length > 0 && Screen == Screen.Fight) Txt(Prompt, W / 2, H - (Vicky != null && Vicky.Engaged ? 130 : 70), 22, Color.White, 1);
+
+        DrawObjectivesHud(t);
 
         // banners
         foreach (var b in banners)
@@ -433,10 +439,10 @@ public partial class Game
         {
             float k = U.Clamp01((EndT - 2f) / 2.5f);
             DrawRectangle(0, 0, W, H, U.C(20, 0, 0, (int)(235 * k)));
-            if (DefeatReason == "master" && EndT > 3f) Txt("ARJUN NEVER MADE IT HOME.", W / 2, H / 2 - 20, 40, U.Alpha(U.C(230, 200, 200), U.Clamp01((EndT - 3f) / 1f)), 1);
+            if (DefeatReason == "master" && EndT > 3f) Txt(Rules.T("defeat.master.text").ToUpperInvariant(), W / 2, H / 2 - 20, 40, U.Alpha(U.C(230, 200, 200), U.Clamp01((EndT - 3f) / 1f)), 1);
         }
         if (Screen == Screen.Fight && IntroT > 3f && FightTime < 9f && !MasterPhase)
-            Txt("J/LMB punch   K/RMB kick   Q+attack slow-mo strike   CTRL block   SHIFT sprint   SPACE dodge   E pick up/throw", W / 2, H - 34, 16, U.Alpha(U.C(220, 220, 220), U.Clamp01(9f - FightTime)), 1);
+            Txt(Rules.HeroAttacks ? "J/LMB punch   K/RMB kick   Q+attack slow-mo strike   CTRL block   SHIFT sprint   SPACE dodge   E pick up/throw" : Rules.T("hint.noattack"), W / 2, H - 34, 16, U.Alpha(U.C(220, 220, 220), U.Clamp01(9f - FightTime)), 1);
     }
 
     // ---------------------------------------------------------------- title
@@ -498,7 +504,7 @@ public partial class Game
     // ---------------------------------------------------------------- story
     void DrawStory(float t)
     {
-        var s = Story.Slides[StoryIndex];
+        var s = storyNow[StoryIndex];
         var a = ShowArena(s.Arena);
         if (storyCastFor != StoryIndex) { storyCast = s.Cast(); storyCastFor = StoryIndex; }
         Env env = a.Env;
@@ -517,7 +523,7 @@ public partial class Game
         int y = H - 140;
         if (s.Speaker.Length > 0) { Txt(s.Speaker, 70, y - 6, 22, U.C(255, 120, 100)); y += 26; }
         foreach (var line in Wrap(s.Text.Substring(0, shown), 30, W - 140)) { Txt(line, 70, y, 30, Color.White); y += 38; }
-        Txt($"{StoryIndex + 1}/{Story.Slides.Count}    ENTER continue    ESC skip", W - 40, H - 34, 16, U.C(170, 170, 170), 2);
+        Txt($"{StoryIndex + 1}/{storyNow.Count}    ENTER continue    ESC skip", W - 40, H - 34, 16, U.C(170, 170, 170), 2);
     }
 
     static List<string> Wrap(string text, int size, int width)
@@ -536,15 +542,19 @@ public partial class Game
     void DrawSelect(float t)
     {
         var a = ShowArena(ArenaIndex);
+        Rules.Restore(); a.ArenaRules?.Invoke();       // what is shown is this arena's game: its clock, its boss
         if (selectCastFor != ArenaIndex)
         {
             selectCastFor = ArenaIndex;
             selectCast = new List<Actor>
             {
                 new Actor(a.HeroStart, 0, Looks.Hero(), Anim.Guard).Facing(a.VickySpot),
-                new Actor(a.VickySpot, 0, Looks.Vicky(), Anim.ArmsCrossed).Facing(a.HeroStart),
             };
-            var kinds = new[] { EKind.Thug, EKind.Stick, EKind.Runner, EKind.Brawler };
+            if (Rules.Boss) selectCast.Add(new Actor(a.VickySpot, 0, a.Boss != null ? new Enemy(a.Boss, 0).Look : Looks.Vicky(), Anim.ArmsCrossed).Facing(a.HeroStart));
+            // who is fought there: the built-in game's four kinds, or (a game from a folder) the kinds of this arena's roster
+            var defs = GameDef.Active ? a.Roster.Distinct().Take(4).ToArray() : EnemyDef.Of(EKind.Thug, EKind.Stick, EKind.Runner, EKind.Brawler);
+            var kinds = defs.Select(d => d.Kind).ToArray();
+            foreach (var gp in a.Guards) if (gp.Route.Length > 0) selectCast.Add(new Actor(gp.Route[0], 0, new Enemy(gp.Kind, 30 + selectCast.Count).Look, Anim.Relaxed, gp.Kind.Scale).Facing(gp.Route.Length > 1 ? gp.Route[1] : a.HeroStart));
             float hy = U.YawTo(a.HeroStart, a.VickySpot);
             for (int i = 0; i < kinds.Length; i++)
             {
@@ -553,7 +563,7 @@ public partial class Game
                 var k = kinds[i];
                 Func<float, Pose> pose = i % 2 == 0 ? Anim.Guard : Anim.Taunt;
                 if (k == EKind.Stick) pose = tt => { var pp = Anim.Guard(tt); pp.RShP = 55; pp.RElb = 75; return pp; };
-                selectCast.Add(new Actor(p, 0, Looks.Gang(k, 30 + i + ArenaIndex * 5), pose, k == EKind.Brawler ? 1.08f : 1, k == EKind.Stick ? ItemKind.Lathi : null).Facing(a.HeroStart));
+                selectCast.Add(new Actor(p, 0, GameDef.Active ? new Enemy(defs[i], 30 + i + ArenaIndex * 5).Look : Looks.Gang(k, 30 + i + ArenaIndex * 5), pose, defs[i].Scale, k == EKind.Stick ? ItemKind.Lathi : null).Facing(a.HeroStart));
             }
         }
         float ang = t * 0.1f;
@@ -572,7 +582,7 @@ public partial class Game
         int y = 204;
         foreach (var line in Wrap(a.Blurb, 20, 540)) { Txt(line, 50, y, 20, U.C(225, 225, 225)); y += 26; }
         y += 14;
-        Txt("WHAT'S HERE", 50, y, 18, U.C(170, 170, 170)); y += 28;
+        if (a.Features.Length > 0) { Txt("WHAT'S HERE", 50, y, 18, U.C(170, 170, 170)); y += 28; }
         foreach (var f in a.Features) { DrawRectangle(52, y + 7, 8, 8, a.Accent); Txt(f, 70, y, 20, U.C(235, 235, 235)); y += 28; }
         y += 20;
         Txt("DIFFICULTY", 50, y, 18, U.C(170, 170, 170)); y += 28;
@@ -580,14 +590,14 @@ public partial class Game
         for (int i = 0; i < 3; i++)
         {
             bool sel = (int)Difficulty == i;
-            var lim = i == 0 ? 240 : i == 2 ? 140 : 180;
-            Txt($"{dn[i]}   {U.Clock(lim)}", 70, y, 22, sel ? U.C(255, 220, 120) : U.C(150, 150, 150));
+            var lim = Rules.At(Rules.Clock, (Diff)i);
+            Txt(lim > 0 ? $"{dn[i]}   {U.Clock(lim)}" : dn[i], 70, y, 22, sel ? U.C(255, 220, 120) : U.C(150, 150, 150));
             if (sel) DrawRectangle(52, y + 4, 8, 14, U.C(255, 220, 120));
             y += 30;
         }
         y += 10;
-        Txt($"Gang: {a.Roster.Length} + Vicky", 50, y, 20, U.C(220, 220, 220)); y += 28;
-        if (Best.TryGetValue(a.Id, out var best)) Txt($"Best: finished with {U.Clock(best)} to spare", 50, y, 20, U.C(140, 230, 140));
+        { var bits = new List<string>(); if (a.Roster.Length > 0) bits.Add($"Gang: {a.Roster.Length}" + (Rules.Boss ? " + " + (a.Boss?.Title ?? GameDef.NameOf("boss", "Vicky")) : "")); if (a.Guards.Count > 0) bits.Add($"Guards: {a.Guards.Count}"); if (a.Pickups.Count > 0) bits.Add($"To find: {a.Pickups.Count}"); if (a.Objective != null) bits.Add(a.Objective); Txt(string.Join("    ", bits), 50, y, 20, U.C(220, 220, 220)); y += 28; }
+        if (Best.TryGetValue(a.Id, out var best)) Txt(Rules.Clock.Any(c => c > 0) ? $"Best: finished with {U.Clock(best)} to spare" : "Done", 50, y, 20, U.C(140, 230, 140));
         Txt("LEFT / RIGHT arena    UP / DOWN difficulty    ENTER fight    ESC back", W / 2, H - 40, 18, U.C(200, 200, 200), 1);
     }
 
@@ -611,9 +621,9 @@ public partial class Game
         DrawRectangle(0, 0, W, H, win ? U.C(0, 0, 0, 150) : U.C(25, 0, 0, 225));
         if (win)
         {
-            Txt("GANG DOWN", W / 2, 70, 80, U.C(255, 215, 90), 1);
-            Txt("Kabir is safe. Vicky's boys scatter into the night.", W / 2, 160, 24, U.C(230, 230, 230), 1);
-            float tl = TimeLeft / TimeLimit, hpk = Hero.HP / Hero.MaxHP;
+            Txt(winTitle ?? Rules.T("victory.title"), W / 2, 70, 80, U.C(255, 215, 90), 1);
+            Txt(winSub != null && winTitle != null ? winSub : Rules.T("victory.text"), W / 2, 160, 24, U.C(230, 230, 230), 1);
+            float tl = HasClock ? TimeLeft / TimeLimit : 0.5f, hpk = Hero.HP / Hero.MaxHP;
             float score = tl * 0.6f + hpk * 0.4f;
             string grade = score > 0.62f ? "S" : score > 0.45f ? "A" : score > 0.3f ? "B" : "C";
             Txt("GRADE", W / 2 + 280, 222, 20, U.C(200, 200, 200), 1);
@@ -639,9 +649,11 @@ public partial class Game
         else
         {
             bool master = DefeatReason == "master";
-            Txt(master ? "THE MASTER ARRIVED" : "KNOCKED OUT", W / 2, 110, 76, U.C(255, 70, 60), 1);
-            Txt(master ? "Arjun never made it home." : "The gang left him in the dust. The clock kept running.", W / 2, 205, 28, U.C(235, 210, 210), 1);
-            Txt($"Gang beaten: {GangDown} / {GangTotal}" + (master ? "" : $"     Time left: {U.Clock(TimeLeft)}"), W / 2, 270, 24, U.C(220, 220, 220), 1);
+            string key = DefeatReason is "master" or "clock" or "caught" ? "defeat." + DefeatReason : "defeat";
+            bool own = DefeatReason is not ("master" or "clock" or "caught" or "gang");      // a reason of the game's own code: its text
+            Txt(Rules.T(own ? "defeat.title" : key + ".title"), W / 2, 110, 76, U.C(255, 70, 60), 1);
+            Txt(own ? DefeatReason : Rules.T(key + ".text"), W / 2, 205, 28, U.C(235, 210, 210), 1);
+            Txt((GangTotal > 0 ? $"Gang beaten: {GangDown} / {GangTotal}     " : "") + (PickupsTotal > 0 ? $"Found: {Collected} / {PickupsTotal}     " : "") + (master || !HasClock ? "" : $"Time left: {U.Clock(TimeLeft)}"), W / 2, 270, 24, U.C(220, 220, 220), 1);
             string[] items = { "TRY AGAIN", "ARENA SELECT", "MAIN MENU" };
             for (int i = 0; i < items.Length; i++) Txt(items[i], W / 2, H - 230 + i * 50, 32, i == MenuIndex ? U.C(255, 220, 120) : U.C(190, 190, 190), 1);
         }

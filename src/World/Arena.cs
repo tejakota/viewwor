@@ -20,7 +20,22 @@ public class Arena
     /// <summary>Openings in the boundary where knocked-back enemies can fall: side 0=minX 1=maxX 2=minZ 3=maxZ, range along the edge.</summary>
     public List<(int side, float a, float b)> Gaps = new();
     public Action<float> Backdrop;
-    public EKind[] Roster = Array.Empty<EKind>();
+    public EnemyDef[] Roster = Array.Empty<EnemyDef>();
+    /// <summary>Who stands watching and steps in when the gang is down (null: the built-in boss), when Rules.Boss.</summary>
+    public EnemyDef Boss;
+    /// <summary>Things to pick up, the place to get to, guards on their rounds, places to hide, spots that set
+    /// something off - what a game that is not (only) a fight is made of. All empty in the built-in arenas.</summary>
+    public List<Pickup> Pickups = new();
+    public GoalZone Goal;
+    public List<GuardPost> Guards = new();
+    public List<HideSpot> Hides = new();
+    public List<Trigger> Triggers = new();
+    /// <summary>What the player is told to do here (shown under the clock); null: the rules' own line.</summary>
+    public string Objective;
+    /// <summary>Changes to the game's rules that hold in this arena only (applied when its fight starts).</summary>
+    public Action ArenaRules;
+    /// <summary>Story slides shown before this arena's fight (a chapter's opening); null: none.</summary>
+    public List<Story.Slide> Intro;
     public bool HasWalls = true;
     /// <summary>Which boundary sides are solid walls you can be slammed into: minX, maxX, minZ, maxZ.</summary>
     public bool[] Walled = { true, true, true, true };
@@ -66,6 +81,18 @@ public class Arena
     {
         foreach (var g in Gaps) if (g.side == side && along > g.a && along < g.b) return true;
         return false;
+    }
+
+    /// <summary>Whether nothing solid (a crate, a rack, a wall-high prop) stands on the line between two points.</summary>
+    public bool SightClear(Vector3 from, Vector3 to)
+    {
+        for (int i = 1; i < 24; i++)
+        {
+            var q = Vector3.Lerp(from, to, i / 24f);
+            foreach (var p in Props)
+                if (p.Collides && !p.IsWall && q.Y < p.Pos.Y + p.Size.Y && MathF.Abs(q.X - p.Pos.X) < p.HX && MathF.Abs(q.Z - p.Pos.Z) < p.HZ) return false;
+        }
+        return true;
     }
 
     public Vector3 RandomFreePoint(float margin = 1.2f)

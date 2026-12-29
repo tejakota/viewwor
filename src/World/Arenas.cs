@@ -24,7 +24,7 @@ public static class Arenas
             MinX = -14, MaxX = 14, MinZ = -10, MaxZ = 10,
             FloorSurf = Gfx.Concrete, FloorCol = C(128, 124, 116),
             HeroStart = V(0, 0, -4), VickySpot = V(-3.5f, 0, 6.6f), MasterFrom = V(-17, 0, 0), MasterTo = V(-11, 0, 0),
-            Roster = new[] { EKind.Thug, EKind.Thug, EKind.Runner, EKind.Stick, EKind.Thug, EKind.Brawler, EKind.Runner, EKind.Stick, EKind.Thug, EKind.Brawler, EKind.Thug },
+            Roster = EnemyDef.Of(EKind.Thug, EKind.Thug, EKind.Runner, EKind.Stick, EKind.Thug, EKind.Brawler, EKind.Runner, EKind.Stick, EKind.Thug, EKind.Brawler, EKind.Thug),
         };
         var e = a.Env;
         e.SkyTop = C(10, 10, 14); e.SkyBottom = C(28, 26, 30);
@@ -97,7 +97,7 @@ public static class Arenas
             MinX = -13, MaxX = 13, MinZ = -9, MaxZ = 9,
             FloorSurf = Gfx.Dirt, FloorCol = C(178, 142, 102),
             HeroStart = V(0, 0, -3), VickySpot = V(0, 0, 5.6f), MasterFrom = V(0, 0, -13), MasterTo = V(0, 0, -7.5f),
-            Roster = new[] { EKind.Thug, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Runner, EKind.Brawler, EKind.Thug, EKind.Stick, EKind.Runner, EKind.Brawler, EKind.Thug },
+            Roster = EnemyDef.Of(EKind.Thug, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Runner, EKind.Brawler, EKind.Thug, EKind.Stick, EKind.Runner, EKind.Brawler, EKind.Thug),
         };
         var e = a.Env;
         e.SkyTop = C(55, 75, 140); e.SkyBottom = C(250, 168, 105);
@@ -169,7 +169,7 @@ public static class Arenas
             MinX = -12, MaxX = 12, MinZ = -7, MaxZ = 7,
             FloorSurf = Gfx.Asphalt, FloorCol = C(72, 70, 76),
             HeroStart = V(0, 0, -2), VickySpot = V(2.5f, 0, 4.0f), MasterFrom = V(16, 0, 0), MasterTo = V(10, 0, 0),
-            Roster = new[] { EKind.Thug, EKind.Stick, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Brawler, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Brawler, EKind.Runner, EKind.Thug },
+            Roster = EnemyDef.Of(EKind.Thug, EKind.Stick, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Brawler, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Brawler, EKind.Runner, EKind.Thug),
         };
         var e = a.Env;
         e.SkyTop = C(6, 6, 18); e.SkyBottom = C(48, 26, 58);
@@ -243,7 +243,7 @@ public static class Arenas
             MinX = -14, MaxX = 14, MinZ = -10, MaxZ = 10,
             FloorSurf = Gfx.Dirt, FloorCol = C(162, 132, 96),
             HeroStart = V(0, 0, -3), VickySpot = V(0, 0, 7.4f), MasterFrom = V(0, 0, -14), MasterTo = V(0, 0, -8.5f),
-            Roster = new[] { EKind.Thug, EKind.Brawler, EKind.Thug, EKind.Stick, EKind.Runner, EKind.Thug, EKind.Brawler, EKind.Stick, EKind.Runner, EKind.Thug, EKind.Brawler, EKind.Thug },
+            Roster = EnemyDef.Of(EKind.Thug, EKind.Brawler, EKind.Thug, EKind.Stick, EKind.Runner, EKind.Thug, EKind.Brawler, EKind.Stick, EKind.Runner, EKind.Thug, EKind.Brawler, EKind.Thug),
         };
         var e = a.Env;
         e.SkyTop = C(95, 145, 215); e.SkyBottom = C(215, 225, 235);
@@ -305,7 +305,7 @@ public static class Arenas
             MinX = -11, MaxX = 11, MinZ = -9, MaxZ = 9, Slab = true,
             FloorSurf = Gfx.Tiles, FloorCol = C(152, 146, 138),
             HeroStart = V(0, 0, -1), VickySpot = V(6.6f, 0, 3.9f), MasterFrom = V(-7.6f, 0, 6.6f), MasterTo = V(-7.6f, 0, 2.5f),
-            Roster = new[] { EKind.Thug, EKind.Runner, EKind.Stick, EKind.Thug, EKind.Brawler, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Brawler, EKind.Runner, EKind.Thug },
+            Roster = EnemyDef.Of(EKind.Thug, EKind.Runner, EKind.Stick, EKind.Thug, EKind.Brawler, EKind.Runner, EKind.Thug, EKind.Stick, EKind.Brawler, EKind.Runner, EKind.Thug),
         };
         var e = a.Env;
         e.SkyTop = C(8, 10, 30); e.SkyBottom = C(44, 48, 86);
