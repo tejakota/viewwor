@@ -22,6 +22,25 @@ public class AutoPilot
     int solN, solBody, solItem; float solBodyW, solItemW; string solBodyWho = "", solItemWho = "";
     System.Diagnostics.Process enc; int steps, recFrames; byte[] frameBuf;
     public bool Done;
+    /// <summary>Guards never grow sure of what they see: for walking a level through from end to end (--ghost).</summary>
+    public bool Ghost;
+    float stuckT, stuckSide = 1;
+    static Vector3? Errand(Game g)
+    {
+        if (!g.Fighting) return null;
+        Vector3? best = null; float bd = float.MaxValue;
+        foreach (var p in g.Arena.Pickups) if (!p.Taken && U.FlatDist(p.Pos, g.Hero.Pos) is var d && d < bd) { bd = d; best = p.Pos; }
+        if (best == null && g.Arena.Goal != null && g.GoalOpen) best = g.Arena.Goal.Pos;
+        return best;
+    }
+    float maxSuspicion;
+    void Result(Game g)
+    {
+        foreach (var e in g.Enemies) if (e.Alive) log.Add($"ENGINE left standing: {e.Def.Id} {e.State} at ({e.Pos.X:0.0}, {e.Pos.Z:0.0}), hp {e.HP:0}{(e.OnGuard ? ", on guard" : "")}");
+        log.Add($"ENGINE guards: surest any was of having seen him {maxSuspicion * 100:0}%");
+        Result2(g);
+    }
+    void Result2(Game g) => log.Add($"ENGINE result: {(g.Screen == Screen.Victory ? "victory" : g.Screen == Screen.Defeat ? "defeat (" + g.DefeatReason + ")" : "unfinished")} at {t:0.0} s; collected {g.Collected} of {g.PickupsTotal}; gang down {g.GangDown} of {g.GangTotal}; game code errors {Scripts.Errors}");
     float t, nextShot, think, blockT, cooldown;
     int shot, focusShots;
     bool holdFocus;
@@ -39,6 +58,7 @@ public class AutoPilot
         a.ForceMaster = args.Contains("--master");
         a.God = args.Contains("--god");
         a.ForceVicky = args.Contains("--vicky");
+        a.Ghost = args.Contains("--ghost");
         if (args.Contains("--hard")) a.Difficulty = Diff.Hard;
         if (args.Contains("--easy")) a.Difficulty = Diff.Easy;
         if (args.Contains("--lab")) a.Lab = new HitLab(a.log) { Dodges = args.Contains("--dodges"), Gait = args.Contains("--gait"), Moves = args.Contains("--moves"), Far = args.Contains("--far") };
@@ -106,6 +126,24 @@ public class AutoPilot
                 if (e.Alive && e.State is not (FState.Entering or FState.Spectate or FState.Watch))
                 { float d = U.FlatDist(e.Pos, hero.Pos); if (d < best) { best = d; target = e; } }
             if (target == null && g.Vicky != null && g.Vicky.Alive && g.Vicky.Engaged) target = g.Vicky;
+        }
+        // a game of things to find and a place to get to: with nobody to fight (or no blows to fight with) he walks
+        // to the nearest thing still lying there, then to the goal
+        maxSuspicion = MathF.Max(maxSuspicion, g.Suspicion);
+        if (Ghost) foreach (var e in g.Enemies) if (e.OnGuard) e.Suspicion = 0;
+        if ((target == null || target is Enemy { OnGuard: true } || !Rules.HeroAttacks) && Errand(g) is { } errand)
+        {
+            var et = U.Flat(errand - hero.Pos); float ed = et.Length();
+            if (ed > 0.15f)
+            {
+                var dir = et / ed; var cF = U.Dir(g.Cam.Yaw); var cR = U.Right(g.Cam.Yaw);
+                f.Move = new Vector2(Vector3.Dot(dir, cR), Vector3.Dot(dir, cF));
+                f.CamYaw = U.Wrap(MathF.Atan2(et.X, et.Z) - g.Cam.Yaw) * 2.5f * dt;
+                // stuck against something for a second: step round it
+                if (U.Flat(hero.Vel).Length() < 0.4f) stuckT += dt; else stuckT = MathF.Max(0, stuckT - dt * 2);
+                if (stuckT > 0.8f) { f.Move = new Vector2(Vector3.Dot(U.Right(MathF.Atan2(dir.X, dir.Z)) * stuckSide, cR) * 1f + f.Move.X * 0.3f, Vector3.Dot(U.Right(MathF.Atan2(dir.X, dir.Z)) * stuckSide, cF) + f.Move.Y * 0.3f); if (stuckT > 2.2f) { stuckT = 0; stuckSide = -stuckSide; } }
+            }
+            return f;
         }
         Vector3 goal = target?.Pos ?? hero.Pos;
         // pick up a nearby weapon now and then
@@ -200,6 +238,7 @@ public class AutoPilot
         if ((endHold > 0 && rt >= endHold) || rt >= Duration)
         {
             Done = true;
+            Result(g);
             enc.StandardInput.Close(); enc.WaitForExit();
             double secs = recFrames / 30.0;
             string wav = Path.Combine(Dir, "sound.wav");
@@ -368,6 +407,7 @@ public class AutoPilot
         if (end || t >= Duration)
         {
             Done = true;
+            Result(g);
             log.Add($"defences: {g.Hero.Dodges} dodges ({g.DodgeCineCount} in slow motion), {g.Hero.Counters} counters");
             ImpactReport();
             if (BalanceLog.On) BalanceLog.Dump(log); EngineLog.Dump(log);

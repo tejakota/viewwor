@@ -1,0 +1,70 @@
+{
+  // A game with no blows in it: guards walk their rounds, and being seen loses the game.
+  // Keep out of their sight (the lines on the floor), stand in the reeds where they cannot see you, do not run past
+  // them, find the three pieces of evidence, then get to the gate.
+  // Run it:   ./run game games/trail        Check it:   ./run check games/trail
+  "title": "THE MILL YARD",
+
+  "hero": { "name": "MEERA", "model": "../../assets/kit/arjun.glb" },
+  "enemies": {
+    "Watchman": { "base": "Thug", "name": "Watchman", "models": ["../../assets/kit/thug1.glb", "../../assets/kit/thug2.glb"], "weapons": ["Lathi"] }
+  },
+
+  "rules": { "win": "reach", "heroAttacks": false, "caught": "lose" },
+
+  "texts": {
+    "fight.title": "QUIETLY",
+    "fight.sub.reach": "Find what they are hiding, then get out by the gate",
+    "victory.title": "OUT",
+    "victory.text": "Three pages, and nobody saw a thing.",
+    "defeat.caught.title": "SEEN",
+    "defeat.caught.text": "A lantern swung round, and that was that.",
+    "collect.label": "EVIDENCE",
+    "goal.open": "THE GATE IS THE WAY OUT"
+  },
+
+  "story": [
+    { "text": "The mill has been shut for a year. The carts still come at night.",
+      "cast": [ { "who": "Watchman", "at": [2, 2], "yaw": 200, "pose": "armscrossed" }, { "who": "Watchman", "at": [4, 0.5], "yaw": 250, "pose": "relaxed" } ],
+      "camera": { "from": [-3.5, 1.4, -4], "at": [3, 1.2, 1.2], "fov": 42 } },
+    { "text": "Whatever they are loading, there will be paper for it. There always is.",
+      "cast": [ { "who": "hero", "at": [-15, -9], "yaw": 40, "pose": "hunched" } ],
+      "camera": { "from": [-12.6, 1.3, -10.4], "at": [-15, 1.2, -9], "fov": 38 } }
+  ],
+
+  "arenas": [
+    {
+      "base": "empty", "id": "yard", "name": "THE MILL YARD", "place": "after midnight",
+      "blurb": "Three watchmen. Three pieces of paper. One gate.",
+      "objective": "Find the evidence, then reach the gate - unseen",
+      "size": [36, 24],
+      "floor": { "surface": "dirt", "color": [120, 104, 84] },
+      "walls": { "style": "brick", "height": 3 },
+      "light": { "preset": "night", "sun": { "power": 0.4 }, "lamps": [
+        { "at": [-6, 4, 2], "range": 10, "power": 1.2 }, { "at": [8, 4, -4], "range": 10, "power": 1.2 }, { "at": [15.5, 3.5, 9.5], "range": 8, "color": [120, 230, 150], "power": 1.3 } ] },
+      "heroStart": [-15, -9],
+      "props": [
+        { "kind": "pallets", "at": [-10, -4] }, { "kind": "pallets", "at": [-10, -2.6], "size": [1.4, 1.25, 1.2] },
+        { "kind": "rack", "at": [-2, 8], "yaw": 0 }, { "kind": "cabin", "at": [10, 6], "yaw": 90 },
+        { "kind": "sand", "at": [2, -7] }, { "kind": "mixer", "at": [-4, -1] },
+        { "kind": "crate", "at": [6, 1] }, { "kind": "crate", "at": [6.9, 1.2] }, { "kind": "crate", "at": [6.4, 2.1] },
+        { "kind": "cement", "at": [13, -8] }, { "kind": "barrel", "at": [-14, 6] }, { "kind": "barrel", "at": [-13.2, 6.7], "tint": [180, 40, 35] },
+        { "kind": "gate", "at": [16, 11.6], "solid": false }
+      ],
+      "hides": [
+        { "at": [-8, 2.5], "size": [3, 2.4] }, { "at": [3, -3], "size": [2.6, 2.6] }, { "at": [12, -3], "size": [3, 2.4] }, { "at": [1, 5.2], "size": [2.4, 2.4] }
+      ],
+      "pickups": [
+        { "at": [-13, 8.5], "title": "A LOADING LIST", "text": "Forty crates a night. Marked \"flour\"." },
+        { "at": [5, -9.5], "title": "A RECEIPT", "text": "Paid in advance - by the Institute." },
+        { "at": [13, 1.5], "title": "A LETTER", "text": "\"No one is to be let in after dark. No one.\"" }
+      ],
+      "goal": { "at": [16, 9.8], "radius": 1.5, "label": "GATE" },
+      "guards": [
+        { "kind": "Watchman", "route": [[-6, 9.5], [-6, -6], [-12, -6], [-12, 9.5]], "speed": 1.2, "pause": 2, "sight": 7, "notice": 1.3 },
+        { "kind": "Watchman", "route": [[9, -6], [0, -9.8], [9, -9.8]], "speed": 1.1, "pause": 2.5, "sight": 6.5, "notice": 1.3 },
+        { "kind": "Watchman", "at": [13.5, 9], "facing": 250, "sight": 6, "cone": 30, "notice": 1.6 }
+      ]
+    }
+  ]
+}

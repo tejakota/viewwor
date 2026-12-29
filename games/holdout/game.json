@@ -1,0 +1,29 @@
+{
+  // A game whose rules are code: code/Game.cs decides what wins, sends the waves in, keeps the score and draws it.
+  // game.json still says who is in it and where it happens.
+  // Run it:   ./run game games/holdout   (builds the code first)        Check it:   ./run check games/holdout
+  "title": "HOLD OUT",
+
+  "hero": { "name": "KABIR", "model": "../../assets/kit/kabir.glb" },
+  "enemies": {
+    "Thug":   { "name": "Tough",  "models": ["../../assets/kit/thug1.glb", "../../assets/kit/thug3.glb"] },
+    "Runner": { "name": "Runner", "models": ["../../assets/kit/thug2.glb"] }
+  },
+
+  // "script": nothing wins or loses this game but its code (and the hero being knocked out)
+  "rules": { "win": "script", "clock": 0, "attackers": 2, "active": 6 },
+
+  "texts": { "fight.title": "HOLD OUT", "victory.text": "Five waves. Still on your feet.", "defeat.text": "They kept coming." },
+
+  "arenas": [
+    {
+      "base": "empty", "id": "court", "name": "THE COURT", "place": "dusk", "blurb": "Five waves. Each one bigger.",
+      "size": [22, 16],
+      "floor": { "surface": "tiles", "color": [150, 140, 130] },
+      "walls": { "style": "fence" },
+      "light": { "preset": "dusk" },
+      "props": [ { "kind": "bench", "at": [-9.5, 6.8], "yaw": 180 }, { "kind": "hoop", "at": [10.2, 5], "yaw": -90 }, { "kind": "bin", "at": [9.5, -6.8] }, { "kind": "barrel", "at": [-9, -6] } ],
+      "items": [ { "kind": "Bat", "at": [0, 5] } ]
+    }
+  ]
+}

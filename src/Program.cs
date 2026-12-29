@@ -26,6 +26,9 @@ public static class Program
 
     public static void Main(string[] args)
     {
+        // the command line that needs no window: new, check, inspect, list, schema, build, doctor (src/Cli)
+        if (Cli.TryRun(args) is { } exit) { Environment.Exit(exit); return; }
+        Scripts.Disabled = args.Contains("--no-code");
         int vi = Array.IndexOf(args, "--voices");
         if (vi >= 0)
         {   // dev: write every synthesised voice sound as a WAV (no window needed)
@@ -47,7 +50,7 @@ public static class Program
         int gdi = Array.IndexOf(args, "--game");
         if (gdi >= 0 && gdi + 1 < args.Length)
         {   // a game made from models: a folder with a game.json (GameDef)
-            try { GameDef.Load(args[gdi + 1]); foreach (var n in GameDef.Notes) Console.WriteLine("game.json: " + n); }
+            try { GameDef.Load(args[gdi + 1]); foreach (var n in GameDef.Notes) Console.WriteLine("game.json: " + n); foreach (var n in Scripts.Notes) Console.WriteLine(n); }
             catch (Exception e) { Console.Error.WriteLine("game not loaded: " + e.Message); Environment.Exit(2); }
         }
         else if (new[] { Path.Combine(GamePaths.Root, "game"), Path.Combine(GamePaths.Root, "assets", "game") }.FirstOrDefault(d => File.Exists(Path.Combine(d, "game.json"))) is { } shipped)

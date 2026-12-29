@@ -145,6 +145,7 @@ public partial class Game
 
     void AfterHit(Fighter attacker, Fighter t, AttackDef a, HitResult res, Vector3 dir, float dmg)
     {
+        Scripts.Each(sc => sc.Hit(this, attacker, t, a, res));
         // the impact effects go where the blow really lands: the skin (or blocking forearm) the knuckles, instep,
         // elbow or stick touch, as drawn - not a fixed spot in front of the head or chest
         var fixedSpot = (a.Zone == Zone.Head ? t.HeadPos : a.Zone == Zone.Legs ? t.Pos + new Vector3(0, 0.5f, 0) : t.Chest) - dir * 0.18f * t.Scale;

@@ -24,6 +24,8 @@ On a machine without a display (a server, CI) the engine draws into a virtual on
 | `fights` | two autoplayed fights (school yard, warehouse), 40 s each, fixed random seed | wide limits: sliding, shaking, the furthest a body moves in one step |
 | `game` | `games/starter` loaded from its `game.json` and **drawn** for three seconds | it loads, draws and writes its pictures |
 | `arcade` | a fight with `LB_PHYS=0` | the engine as it was before the physics work still runs |
+| `cli` | the command line, no window: `new`, `check`, `inspect`, `list`, `schema`, `doctor`, `build` | every game in `games/` checks clean with `--strict`; a game.json of 13 mistakes (`tests/games/broken`) has each one found and named; a sample character's skeleton is tied to the engine's bones; a game made by `new` from each template checks clean, and the C# `new --code` writes builds and loads |
+| `samples` | the games in `games/` played to their end by the autopilot: the walk and the duel of `duel`, the yard of `trail` (with `--ghost`), `holdout`'s five waves, and a guard staring at the hero (`tests/games/caught`) | each ends as its rules say: clues collected and the marker reached; the one man beaten; evidence found and the gate reached with no guard down; defeat with the reason "caught"; every wave the code sent in beaten, and no exception from the game's code |
 
 The labs and the bench are repeatable: the same build gives the same numbers every time, on this machine and on
 CI's. A fight is repeatable only on the same build and the same machine (the seed fixes the random numbers, but any
@@ -87,3 +89,8 @@ Switches (environment variables) that the audit and the labs understand:
   does not judge a pose. Film a scene (`./run film`) and look.
 - Real graphics hardware, phones, frame rate. CI draws in software.
 - Sound.
+- Whether a game is fair or fun. `samples` shows that each sample game *can* be finished and ends as its rules
+  say; it is played by an autopilot that walks straight at what it wants. The stealth yard is walked with `--ghost`
+  (guards never grow sure), so what is tested of the guards is one fixture - a guard looking straight at the hero
+  catches him - not their routes, their timing or how hard the yard is to cross.
+- A game's code on any machine but CI's Linux, and at all on Android.

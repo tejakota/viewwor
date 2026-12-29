@@ -7,3 +7,5 @@ lastbell_settings.txt
 android/jniLibs/
 out/
 __pycache__/
+save_*.txt
+lastbell_save.txt

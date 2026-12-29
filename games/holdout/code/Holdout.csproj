@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A game's own code. Built by `./run game <folder>` and `viewwor build <folder>`, which say where the engine is
+       (ViewworDir); the result, code/bin/<name>.dll, is what the engine loads. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <OutputPath>bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>embedded</DebugType>
+    <!-- (a game kept in a git repository of the SHA-256 format, which the SDK's git reader cannot parse) -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <ViewworDir Condition="'$(ViewworDir)' == ''">$(MSBuildProjectDirectory)/../../../bin/Release/net8.0</ViewworDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Viewwor"><HintPath>$(ViewworDir)/Viewwor.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Raylib-cs"><HintPath>$(ViewworDir)/Raylib-cs.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

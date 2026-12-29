@@ -2,7 +2,12 @@
 # viewwor - one command for everything.
 #
 #   ./run                     build, then play the sample game
-#   ./run game <folder>       build, then play the game in <folder> (a game.json and its models) - try games/starter
+#   ./run game <folder>       build, then play the game in <folder> (a game.json, its models, its code) - try games/duel
+#   ./run new <folder> [--template brawl|duel|trail|holdout] [--code]    a new game to start from
+#   ./run check <folder>      what is wrong with a game, without opening a window (--json, --strict)
+#   ./run inspect <file.glb>  what is in a model, and whether the engine can rig it
+#   ./run list [what]         the words game.json knows: moves, enemies, props, rules, texts ...
+#   ./run schema [file]       a JSON Schema of game.json for your editor;   ./run doctor   is this machine ready?
 #   ./run test [quick]        the engine checks CI runs: walking, turning, blows, collisions, falls - measured, no window
 #   ./run lab <which> [secs]  one measured set, no window: gait | moves | hits | far | dodges | bench
 #   ./run fight <arena 0-4> [secs] [seed]    an autoplayed, measured fight (drawn; add NODRAW=1 for numbers only)
@@ -31,6 +36,11 @@ build() {
   dotnet build Viewwor.csproj -c "$CONF" -v quiet -p:EnableSourceControlManagerQueries=false || die "the build failed"
 }
 
+# a game with code of its own (code/*.csproj): compiled against the engine just built
+gamecode() {
+  if ls "$1"/code/*.csproj >/dev/null 2>&1 && [ -z "${VIEWWOR_NO_CODE:-}" ]; then "$(exe)" build "$1" >&2 || die "the game's code did not build"; fi
+}
+
 exe() { if [ -f "$OUT/Viewwor.exe" ]; then echo "$OUT/Viewwor.exe"; else echo "$OUT/Viewwor"; fi; }
 
 # with no display (a server, CI) the engine still needs a window to make its OpenGL context in: a virtual one
@@ -50,8 +60,16 @@ case "$cmd" in
   game)
     [ $# -ge 1 ] || die "which game?   ./run game games/starter"
     dir="$1"; shift
-    [ -f "$dir/game.json" ] || die "no game.json in '$dir'"
-    build; headless "$(exe)" --game "$(cd "$dir" && pwd)" "$@" ;;
+    [ -f "$dir/game.json" ] || die "no game.json in '$dir'   (./run new $dir   makes one)"
+    build; gamecode "$dir"
+    headless "$(exe)" --game "$(cd "$dir" && pwd)" "$@" ;;
+
+  # the command line that needs no window (src/Cli): a new game, what is wrong with one, what is in a model,
+  # the words game.json knows, its schema, whether this machine is ready
+  new|check|inspect|list|schema|doctor|version)
+    build >&2
+    if [ "$cmd" = check ] && [ $# -ge 1 ] && [ -d "$1" ]; then gamecode "$1"; fi
+    "$(exe)" "$cmd" "$@" ;;
 
   test)
     need python3
@@ -113,7 +131,7 @@ case "$cmd" in
 
   clean) rm -rf bin obj out android/bin android/obj ;;
 
-  -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
 
   *) die "unknown command '$cmd'   (./run help)" ;;
 esac

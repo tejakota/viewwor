@@ -343,6 +343,9 @@ public unsafe class KitChar
 
     /// <summary>Which of the game's bones a kit joint rides on, and (limbs) the next joint down, used to turn the
     /// limb from the file's T-pose to the game's rest pose.</summary>
+    /// <summary>Whether a joint (by its name in the loader's form, <see cref="KitModel.Canon"/>) is tied to a bone of the engine's own.</summary>
+    public static bool MapsToBone(string j) => Map(j).bone >= 0;
+
     static (int bone, string child, int gameChild) Map(string j)
     {
         bool left = j.StartsWith("Left"); string s = left ? j[4..] : j.StartsWith("Right") ? j[5..] : j; string side = left ? "Left" : "Right";
